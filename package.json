@@ -45,6 +45,14 @@
     "verify": "npm run typecheck && npm run build && npm test"
   },
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gehewu/dsh-prism.git"
+  },
+  "homepage": "https://github.com/gehewu/dsh-prism#readme",
+  "bugs": {
+    "url": "https://github.com/gehewu/dsh-prism/issues"
+  },
   "devDependencies": {
     "@types/node": "^22.0.0",
     "typescript": "^5.9.0",

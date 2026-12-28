@@ -5,6 +5,8 @@
 
 面向 [DSH Desktop](https://github.com/deepseek-ai/deepseek-harness) 的渗透测试模式：**指挥官只决策、工兵只执行**，两者通过一张持久化的**事实—意图图（Fact–Intent graph）**协同，把一次授权渗透任务事件驱动地自动推进下去。全部状态落盘于工作目录的 `.prism/`，支持断点恢复、审计与只读面板观测。默认 Windows 本机执行，不依赖 Docker / Kali；远程执行为可选项，连接失败如实上报。
 
+> 本仓库 fork 自 [uf9n1x/dsh-prism](https://github.com/uf9n1x/dsh-prism)，沿用 MIT 许可证并保留上游版权声明。
+
 ## 特性
 
 - **角色结构性互斥**：指挥官（`prism`）与工兵（`prism-worker`）是两个工具面不相交的预设——指挥官没有任何执行工具，工兵没有任何控制工具；普通会话零加载 Prism 提示词与工具。
@@ -19,13 +21,13 @@
 ### 方式一：从 Release 安装（推荐，免构建）
 
 ```powershell
-dsh plugin --profile desktop add https://github.com/uf9n1x/dsh-prism/releases/latest/download/dsh-prism.tar.gz
+dsh plugin --profile desktop add https://github.com/gehewu/dsh-prism/releases/latest/download/dsh-prism.tar.gz
 ```
 
 ### 方式二：从源码安装
 
 ```bash
-git clone https://github.com/uf9n1x/dsh-prism.git
+git clone https://github.com/gehewu/dsh-prism.git
 cd dsh-prism
 npm install
 npm run build          # 产出 lib/
@@ -51,6 +53,22 @@ dsh plugin --profile desktop add "D:\path\to\dsh-prism"
 
 > 授权级别最关键：默认 `strength: read` 仅够侦察；需要利用 / 写入请一开始明确说明。详见 [docs/security.md](docs/security.md)。
 
+## 只读面板
+
+会话页签 **「Prism」** 下共七个视图，全部只读 `.prism/`，页签可见时每 4 秒刷新：
+
+| 视图 | 内容 |
+|---|---|
+| **总览**（默认） | 项目目标、创建时间、授权声明留存状态、最近三条审计记录 |
+| 图谱 | 事实 / 意图 / 派单三列节点与关系 |
+| 前沿 | 意图状态分类 |
+| 工兵 | 派单与执行记录 |
+| 证据 | 证据元数据列表 |
+| 报告 | 统计与最近报告记录 |
+| 审计时间线 | 项目创建、授权凭证签发与撤销、保护机制报告、人工复核请求 |
+
+审计时间线只展示工作目录中现存的项目、授权和安全保护记录，按本地时间倒序排列，可筛选「授权变更」与「安全保护」。它不返回原始授权文本、撤销原因或保护报告详情；授权声明有记录不代表授权当前有效，已请求人工复核也不代表已批准。若有记录无法读取或校验，面板会提示历史可能不完整。
+
 ## 架构速览
 
 ```
@@ -65,7 +83,7 @@ graph → domain → engine → { exec, runtime, host, projection }
 | `exec/` | LocalBackend（Windows 异步）+ KaliBackend（OpenSSH） |
 | `host/` | 控制面 runtime、`prism_*` 工具、只读视图路由 |
 | `runtime/` | 事件 fast-path、outbox、恢复、受限 watchdog |
-| `projection/` | 只读投影（board/graph/workers/evidence/report）+ 不可信数据净化 |
+| `projection/` | 只读投影（board/audit/graph/workers/evidence/report）+ 不可信数据净化 |
 | `client/` | 纯 JS 面板（七视图会话页签） |
 
 ## 文档
