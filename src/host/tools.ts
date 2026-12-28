@@ -6,6 +6,7 @@
 // dispatch workers and read reports. Worker tools execute only through the
 // ExecutionBackend and are authorized against the assignment's mandate first.
 import { PrismRuntime, rootFor, type NativeOps } from './runtime.js'
+import { oneLine } from '../projection/untrusted.js'
 import { liveSessionCwd } from './cwd.js'
 import { COMMANDER_TOOL_NAMES, WORKER_TOOL_NAMES } from '../orchestrator/catalog.js'
 import type { ExecutionBackend } from '../exec/backend.js'
@@ -513,6 +514,40 @@ export function commanderTools(ctx: AgentContext, factory: RuntimeFactory): Tool
         )
         return { ok: true, mandate: next.id, revoked: current.id }
       }
+    ),
+    tool(
+      'prism_finding_add',
+      'Record one structured report entry for the final deliverable. mode "pentest" writes a vulnerability report; mode "ctf" writes a challenge writeup. The five sections are plain text: overview (漏洞概述 / 挑战概述), location (漏洞位置 / 目标与入口), steps (复现方法/步骤 / 解题步骤), impact (漏洞危害 / 收获与影响), remediation (修复建议 / 防御建议). Cite evidence ids and fact ids when available.',
+      objectSchema(
+        {
+          mode: { type: 'string', enum: ['pentest', 'ctf'], description: 'Report style: pentest vulnerability or CTF writeup. Defaults to pentest.' },
+          title: { type: 'string' },
+          overview: { type: 'string', description: '漏洞概述 / 挑战概述' },
+          location: { type: 'string', description: '漏洞位置 / 目标与入口' },
+          steps: { type: 'string', description: '复现方法/步骤 / 解题步骤' },
+          impact: { type: 'string', description: '漏洞危害 / 收获与影响' },
+          remediation: { type: 'string', description: '修复建议 / 防御建议' },
+          evidence: { type: 'array', items: { type: 'string' }, description: 'Evidence ids (eNNN) supporting this finding.' },
+          facts: { type: 'array', items: { type: 'string' }, description: 'Fact ids (fNNN) supporting this finding.' }
+        },
+        ['title']
+      ),
+      async (args, exec) => {
+        const rt = factory.get(ctx, exec)
+        const mode = args.mode === 'ctf' ? 'ctf' : 'pentest'
+        const text = (value: unknown): string => (typeof value === 'string' ? value : '')
+        return rt.engine.addFinding({
+          mode,
+          title: oneLine(String(args.title), 300),
+          overview: text(args.overview),
+          location: text(args.location),
+          steps: text(args.steps),
+          impact: text(args.impact),
+          remediation: text(args.remediation),
+          evidence: Array.isArray(args.evidence) ? (args.evidence as unknown[]).map(String) : [],
+          facts: Array.isArray(args.facts) ? (args.facts as unknown[]).map(String) : []
+        })
+      }
     )
   ]
 }
@@ -551,13 +586,14 @@ export function workerTools(ctx: AgentContext, factory: RuntimeFactory): ToolDef
     ),
     tool(
       'prism_evidence_add',
-      'Record an immutable evidence artifact you actually observed (a flag file, config, banner, hash). Returns the new evidence id; cite it in a later fact.evidence. `path` is an optional workspace-relative location, `bytes` an optional size.',
+      'Record immutable evidence metadata. File content is restricted to the local evidence/files directory; use only relative names. Existing files are not replaced. Do not include credentials.',
       objectSchema(
         {
           title: { type: 'string' },
           summary: { type: 'string' },
           path: { type: 'string' },
-          bytes: { type: 'number' }
+          bytes: { type: 'number' },
+          content: { type: 'string', description: 'Verbatim evidence content to save under .prism/evidence/.' }
         },
         ['title', 'summary']
       ),
@@ -567,8 +603,9 @@ export function workerTools(ctx: AgentContext, factory: RuntimeFactory): ToolDef
         return rt.engine.addEvidence({
           title: String(args.title),
           summary: String(args.summary),
-          path: args.path === undefined ? '' : String(args.path),
-          bytes: typeof args.bytes === 'number' ? args.bytes : 0
+          path: args.path === undefined ? undefined : String(args.path),
+          bytes: typeof args.bytes === 'number' ? args.bytes : undefined,
+          content: args.content === undefined ? undefined : String(args.content)
         })
       }
     ),

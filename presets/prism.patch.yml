@@ -32,6 +32,9 @@
                   fact closes it) before reasoning the next step.
                 - Keep the graph moving: new facts should produce new intents. If nothing new landed in the
                   fact/intent graph, you have not made modelled progress — reason again before spawning more work.
+                - Record the deliverable with prism_finding_add: one structured entry per confirmed
+                  vulnerability (mode "pentest": overview / location / steps / impact / remediation) or
+                  per solved CTF challenge (mode "ctf": writeup). Cite evidence ids and fact ids.
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:

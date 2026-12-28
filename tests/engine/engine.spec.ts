@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PrismEngine } from '../../src/engine/engine'
@@ -101,5 +101,42 @@ describe('PrismEngine: domain writers + integrity', () => {
     const paused = await reopened.recoverAssignments()
     expect(paused).toContain(a.id)
     expect((await reopened.getAssignment(a.id)).status).toBe('interrupted')
+  })
+
+  it('saves evidence content verbatim under .prism/evidence with its sha256, unredacted', async () => {
+    const content = 'api_key=AKIA-not-real-but-shaped\npassword=hunter2\n'
+    const evidence = await engine.addEvidence({ title: 'leaked config', summary: 'env file', content })
+    expect(evidence.path).toBe('evidence/files/e001.txt')
+    expect(evidence.bytes).toBe(Buffer.byteLength(content, 'utf8'))
+    expect(evidence.sha256).toMatch(/^[0-9a-f]{64}$/)
+    const saved = await readFile(join(root, evidence.path), 'utf8')
+    expect(saved).toBe(content)
+  })
+
+  it('rejects an evidence path that escapes the engagement root', async () => {
+    await expect(
+      engine.addEvidence({ title: 'escape', summary: 'x', path: '../outside.txt', content: 'x' })
+    ).rejects.toThrow(/escapes/i)
+  })
+
+  it('records a structured finding with a mode and five sections', async () => {
+    await engine.addEvidence({ title: 'sample', summary: 'fixture' })
+    await engine.store.addFact({ title: 'observed', summary: 'fixture', creator: 'test' })
+    const finding = await engine.addFinding({
+      mode: 'ctf',
+      title: 'Flag via SQL injection',
+      overview: 'Union-based SQLi in /login',
+      location: 'http://10.0.0.5/login',
+      steps: "1. ' OR 1=1 --\n2. dump flag",
+      impact: 'auth bypass',
+      remediation: 'parameterize queries',
+      evidence: ['e001'],
+      facts: ['f001']
+    })
+    expect(finding.id).toBe('fi001')
+    expect(finding.mode).toBe('ctf')
+    expect(finding.steps).toContain('OR 1=1')
+    const reopened = new PrismEngine(root)
+    expect((await reopened.listFindings()).map((f) => f.id)).toEqual(['fi001'])
   })
 })

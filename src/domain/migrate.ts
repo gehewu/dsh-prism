@@ -1,26 +1,44 @@
-// Explicit schema migration for `.prism/`. Version is carried on project.json.
-// v0 (legacy, no schema_version) -> v1 is a stamp-on-read upgrade; future
-// structural changes add their own step functions here.
-import { readFile } from 'node:fs/promises'
+// Schema v2: additions are made only on writable open, never in a UI projection.
+import { lstat, mkdir, readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { atomicWriteJson } from '../graph/lock.js'
+import { atomicWriteJson, withLock } from '../graph/lock.js'
+import { COUNTER_KINDS, ENTITY_DIRS, ProjectSchema } from '../graph/types.js'
 
-export const CURRENT_SCHEMA_VERSION = 1
+export const CURRENT_SCHEMA_VERSION = 2
+
+async function readProject(file: string) {
+  const raw = JSON.parse(await readFile(file, 'utf8'))
+  const project = ProjectSchema.parse(raw)
+  const version = project.schema_version ?? 0
+  if (version > CURRENT_SCHEMA_VERSION) throw new Error(`Unsupported project schema version: ${version}`)
+  return { raw, project, version }
+}
 
 export async function migrate(root: string): Promise<number> {
   const file = join(root, 'project.json')
-  let raw: string
   try {
-    raw = await readFile(file, 'utf8')
-  } catch {
-    // No graph yet — nothing to migrate.
-    return CURRENT_SCHEMA_VERSION
+    if ((await readProject(file)).version === CURRENT_SCHEMA_VERSION) return CURRENT_SCHEMA_VERSION
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return CURRENT_SCHEMA_VERSION
+    throw error
   }
-  const proj = JSON.parse(raw) as Record<string, unknown>
-  const current = typeof proj.schema_version === 'number' ? proj.schema_version : 0
-  if (current >= CURRENT_SCHEMA_VERSION) return CURRENT_SCHEMA_VERSION
-  // Future stepwise migrations would run here for versions < CURRENT.
-  proj.schema_version = CURRENT_SCHEMA_VERSION
-  await atomicWriteJson(file, proj)
-  return CURRENT_SCHEMA_VERSION
+
+  return withLock(join(root, '.lock'), async () => {
+    // Another opener may have migrated or changed counters while we waited.
+    const { raw, project, version } = await readProject(file)
+    if (version === CURRENT_SCHEMA_VERSION) return version
+    const dir = join(root, ENTITY_DIRS.findings)
+    await mkdir(dir, { recursive: true })
+    if (!(await lstat(dir)).isDirectory()) throw new Error('Invalid findings directory')
+    const counters = { ...project.counters }
+    for (const key of COUNTER_KINDS) counters[key] ??= 0
+    for (const name of await readdir(dir)) {
+      const match = /^fi(\d{3,})\.json$/.exec(name)
+      if (match) counters.finding = Math.max(counters.finding!, Number(match[1]))
+    }
+    const updated = { ...raw, counters, schema_version: CURRENT_SCHEMA_VERSION }
+    ProjectSchema.parse(updated)
+    await atomicWriteJson(file, updated)
+    return CURRENT_SCHEMA_VERSION
+  })
 }

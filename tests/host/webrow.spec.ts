@@ -210,7 +210,7 @@ describe('P8 read-only view route', () => {
   it('redacts credential-shaped text before it reaches the browser', async () => {
     const leaked = {
       ok: true as const,
-      view: 'report' as const,
+      view: 'board' as const,
       generated_at: '2026-11-03T00:00:00.000Z',
       payload: { note: 'api_key=AKIA-not-real-but-shaped', other: 'Bearer abcdefghijklmnop' }
     }
@@ -218,6 +218,28 @@ describe('P8 read-only view route', () => {
     expect(body).not.toContain('AKIA-not-real-but-shaped')
     expect(body).not.toContain('abcdefghijklmnop')
     expect(() => JSON.parse(body)).not.toThrow()
+  })
+
+  it('protects project metadata and nested text in actual report responses', async () => {
+    await runtime.engine.init('api_key=synthetic-private-origin', 'Bearer synthetic-private-goal')
+    await runtime.engine.addFinding({ title: 'review', overview: 'token=synthetic-private-text\nnext line' })
+    const response = await call(createViewHandler(resolver()), `${ROUTE_PATH}?view=report&session=session-1`)
+    expect(response.status).toBe(200)
+    expect(response.body).not.toContain('synthetic-private')
+    expect(json(response).payload.findings[0].overview).toBe('token=[redacted]\nnext line')
+    expect(json(response).payload.findings[0].title).toBe('review')
+  })
+
+  it('keeps arrays, empty fields and JSON delimiters intact across all view types', () => {
+    for (const view of VIEW_NAMES) {
+      const body = serializeView({
+        ok: true, view, generated_at: '2026-11-03T00:00:00.000Z',
+        payload: { rows: [{ token: 'private', note: 'password=private' }, 42, null, false, 'ordinary', ''] }
+      })
+      expect(JSON.parse(body).payload.rows).toEqual([
+        { token: '[redacted]', note: 'password=[redacted]' }, 42, null, false, 'ordinary', ''
+      ])
+    }
   })
 
   it('declares no-store and nosniff on every response', async () => {

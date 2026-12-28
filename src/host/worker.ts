@@ -29,10 +29,17 @@ export function apply(ctx: AgentContext, config?: unknown): void {
     text: WORKER_PROTOCOL_SECTION
   })
   // A worker may never reach a control tool, whatever else gets mounted.
+  // The worker's own tools (report, evidence, exec) stay reachable.
   ctx.tools.guard?.((exec: any) => {
     const toolName: unknown = exec?.toolName ?? exec?.tool?.name ?? exec?.name
-    if (typeof toolName === 'string' && toolName.startsWith('prism_') && toolName !== 'prism_worker_report'
-      && !toolName.startsWith('prism_exec') && toolName !== 'prism_run') {
+    if (
+      typeof toolName === 'string' &&
+      toolName.startsWith('prism_') &&
+      toolName !== 'prism_worker_report' &&
+      toolName !== 'prism_evidence_add' &&
+      !toolName.startsWith('prism_exec') &&
+      toolName !== 'prism_run'
+    ) {
       return `prism worker may not use control tool "${toolName}"`
     }
     return undefined

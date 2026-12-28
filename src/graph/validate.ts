@@ -1,8 +1,8 @@
 // Read-only integrity audit: schema, references, dependencies and result links.
-import { readdir, readFile } from 'node:fs/promises'
+import { lstat, readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { COUNTER_KINDS, FactSchema, IntentSchema, ProjectSchema, type Fact, type Intent } from './types.js'
+import { COUNTER_KINDS, EvidenceSchema, FactSchema, IntentSchema, ProjectSchema, type Fact, type Intent } from './types.js'
 
 export interface ValidationReport {
   ok: boolean
@@ -44,6 +44,50 @@ async function readNodes<T>(
   return out
 }
 
+/** Read-only recovery check. Do not follow links, open bodies, or delete ambiguous files. */
+async function checkFileIndex(root: string, errors: string[], warnings: string[]) {
+  const index = join(root, 'evidence')
+  const recorded = new Set<string>()
+  let hasFiles = false
+  try {
+    if (!(await lstat(index)).isDirectory()) throw new Error('Not a local directory')
+    for (const entry of await readdir(index, { withFileTypes: true })) {
+      if (entry.name === 'files') {
+        hasFiles = entry.isDirectory()
+        if (!hasFiles) warnings.push('Unexpected file or link at evidence/files')
+      }
+      if (!entry.name.endsWith('.json')) continue
+      if (!/^e\d{3,}\.json$/.test(entry.name)) {
+        warnings.push('Unclassified JSON in evidence index; review legacy files manually')
+        continue
+      }
+      try {
+        if (!entry.isFile()) throw new Error('Not a regular file')
+        const record = EvidenceSchema.parse(JSON.parse(await readFile(join(index, entry.name), 'utf8')))
+        if (entry.name !== `${record.id}.json`) throw new Error('ID mismatch')
+        recorded.add(record.path.replaceAll('\\', '/'))
+      } catch {
+        errors.push(`Invalid evidence index record ${entry.name}`)
+      }
+    }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') errors.push('Cannot read evidence index')
+    return
+  }
+  async function checkFolder(relative: string) {
+    for (const entry of await readdir(join(root, relative), { withFileTypes: true })) {
+      const path = `${relative}/${entry.name}`
+      if (entry.isDirectory()) await checkFolder(path)
+      else if (!entry.isFile() || !recorded.has(path)) warnings.push(`Unregistered file; review manually: ${path}`)
+    }
+  }
+  try {
+    if (hasFiles) await checkFolder('evidence/files')
+  } catch {
+    warnings.push('File index check incomplete')
+  }
+}
+
 export async function validateGraph(root: string): Promise<ValidationReport> {
   const errors: string[] = []
   const warnings: string[] = []
@@ -56,6 +100,7 @@ export async function validateGraph(root: string): Promise<ValidationReport> {
     return { ok: false, errors, warnings }
   }
 
+  await checkFileIndex(root, errors, warnings)
   for (const k of COUNTER_KINDS) {
     if (typeof project.counters[k] !== 'number') errors.push(`project counters missing '${k}'`)
   }

@@ -263,7 +263,9 @@ export class GraphStore {
 
   async writeEntity<T>(dirName: string, id: string, value: T): Promise<void> {
     await withLock(this.lockPath, () =>
-      atomicWriteJson(join(this.entityDir(dirName), `${id}.json`), value)
+      atomicWriteJson(join(this.entityDir(dirName), `${id}.json`), value, {
+        exclusive: dirName === ENTITY_DIRS.evidence || dirName === ENTITY_DIRS.findings
+      })
     )
   }
 
@@ -289,7 +291,13 @@ export class GraphStore {
     const files = await listJsonFiles(dir)
     const out: T[] = []
     for (const f of files) {
-      out.push(schema.parse(await readJson(join(dir, f))))
+      // Legacy folders may contain ordinary JSON documents alongside the index.
+      if (dirName === ENTITY_DIRS.evidence && !/^e\d{3,}\.json$/.test(f)) continue
+      const record = schema.parse(await readJson(join(dir, f)))
+      if (dirName === ENTITY_DIRS.evidence && f !== `${(record as { id: string }).id}.json`) {
+        throw new Error(`Evidence metadata id mismatch: ${f}`)
+      }
+      out.push(record)
     }
     return out.sort((a, b) => {
       const ai = (a as { id?: string }).id ?? ''

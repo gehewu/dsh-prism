@@ -274,3 +274,65 @@ describe('P8 client bundle contract', () => {
     expect(source).not.toMatch(/background:\s*['"]#000/i)
   })
 })
+
+describe('report and evidence centres in the client bundle', () => {
+  function render(tab: string, payload: unknown, counts = {}) {
+    const { components } = applyAndCollect({
+      locale: 'en',
+      useState(initial) {
+        if (initial === null) return [{ session: 's', tab }, () => undefined]
+        if (initial?.view) return [{
+          ...initial, status: 'ok', payload: initial.view === 'board' ? { present: true, counts } : payload
+        }, () => undefined]
+        return [initial, () => undefined]
+      }
+    })
+    const wrapper = components.get('conversation.view#prism')({ sessionId: 's' })
+    const nodes: any[] = []
+    function visit(node: any): string {
+      if (node == null || typeof node === 'boolean') return ''
+      if (Array.isArray(node)) return node.map(visit).join('')
+      if (typeof node !== 'object') return String(node)
+      if (typeof node.type === 'function') return visit(node.type(node.props))
+      const text = visit(node.props.children)
+      nodes.push({ type: node.type, ...node.props, text })
+      return text
+    }
+    visit(wrapper)
+    return nodes
+  }
+
+  it('renders a complete, focusable file digest and a fallback for older records', () => {
+    const digest = '0123456789abcdef'.repeat(4)
+    const nodes = render('evidence', { items: [{ id: 'e001', sha256: digest }, { id: 'e002' }] })
+    expect(nodes.filter((n) => n.type === 'code')).toMatchObject([{ tabIndex: 0, text: digest }])
+    expect(nodes.filter((n) => n.className === 'prism-digest').map((n) => n.text))
+      .toEqual([`SHA-256 ${digest}`, 'SHA-256 Not recorded'])
+  })
+
+  it.each([
+    [{ reports: 7 }, '7', 'Recent reports'],
+    [{ findings: 0, reports: 7 }, '7', 'Recent reports'],
+    [{ findings: 2, reports: 0 }, '2', 'Structured findings'],
+    [{ findings: 2, reports: 7 }, '2', 'Structured findings'],
+    [{ findings: 0, reports: 0 }, undefined, undefined]
+  ])('labels report counts without double counting: %o', (counts, value, title) => {
+    const nodes = render('report', { reports: [] }, counts)
+    const badge = nodes.find((n) => n.className === 'prism-tab-count')
+    expect(badge?.text).toBe(value)
+    expect(badge?.title).toBe(title)
+    expect(nodes.find((n) => n.role === 'tabpanel').text).toContain('No structured findings yet')
+  })
+
+  it('renders each record with its own localized labels, omitting blank sections', () => {
+    const nodes = render('report', { findings: [
+      { id: 'fi001', mode: 'pentest', overview: 'A', title: 'Example A' },
+      { id: 'fi002', mode: 'ctf', overview: 'B', title: 'Example B' }
+    ] })
+    const labels = nodes.filter((n) => n.className === 'prism-finding-label').map((n) => n.text)
+    expect(labels).toHaveLength(2)
+    expect(labels.every(Boolean)).toBe(true)
+    expect(labels[0]).not.toBe(labels[1])
+    expect(nodes.filter((n) => n.className === 'prism-finding-text').map((n) => n.text)).toEqual(['B', 'A'])
+  })
+})

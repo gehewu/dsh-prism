@@ -48,7 +48,7 @@ dsh-prism/
 
 | | `prism`（指挥官） | `prism-worker`（工兵） |
 |---|---|---|
-| 控制工具 | `prism_board` `prism_init` `prism_reason` `prism_hint` `prism_spawn` `prism_peek` `prism_msg` `prism_kill` `prism_verify` `prism_effect_resolve` `prism_capabilities` `prism_tighten` | — |
+| 控制工具 | `prism_board` `prism_init` `prism_reason` `prism_hint` `prism_spawn` `prism_peek` `prism_msg` `prism_kill` `prism_verify` `prism_effect_resolve` `prism_capabilities` `prism_tighten` `prism_finding_add` | — |
 | 回报工具 | — | `prism_worker_report` `prism_evidence_add` |
 | 执行工具 | —（不挂 shell / fs / web / MCP） | `prism_exec_start` `prism_exec_output` `prism_exec_stop` `prism_run` + 宿主 bash / pwsh / fs / fs-search |
 | 交互 | 与用户对话 | 不直接向用户提问，以结构化 Report 交由指挥官处理 |

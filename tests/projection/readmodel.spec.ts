@@ -86,3 +86,38 @@ describe('graph view stays a clean DAG and reports live activity (BUG-002/004)',
     expect(graph.edges.some((e) => e.kind === 'claim')).toBe(true)
   })
 })
+
+describe('report centre: structured findings and evidence metadata', () => {
+  it('buildReport returns findings with their mode and five sections', async () => {
+    await seed()
+    await runtime.engine.addFinding({
+      mode: 'pentest',
+      title: 'Auth bypass',
+      overview: 'session fixation',
+      location: '/login',
+      steps: '1. set cookie',
+      impact: 'account takeover',
+      remediation: 'rotate session id',
+      evidence: ['e001'],
+      facts: ['f001']
+    })
+    await runtime.engine.addFinding({ mode: 'ctf', title: 'Flag', steps: 'cat /flag' })
+    const { buildReport } = await import('../../src/projection/readmodel')
+    const report = await buildReport(runtime.engine)
+    expect(report.findings.map((f) => f.mode)).toEqual(['pentest', 'ctf'])
+    expect(report.finding_modes).toEqual({ pentest: 1, ctf: 1 })
+    expect(report.findings[0]!.steps).toContain('set cookie')
+    expect(report.findings[0]!.evidence).toEqual(['e001'])
+  })
+
+  it('buildEvidence carries sha256 and created_at, and the board counts findings', async () => {
+    await seed()
+    await runtime.engine.addFinding({ title: 'one' })
+    const { buildEvidence } = await import('../../src/projection/readmodel')
+    const evidence = await buildEvidence(runtime.engine)
+    expect(evidence.items[0]).toHaveProperty('sha256')
+    expect(evidence.items[0]).toHaveProperty('created_at')
+    const board = await runtime.board()
+    expect(board.counts.findings).toBe(1)
+  })
+})

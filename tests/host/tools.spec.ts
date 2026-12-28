@@ -326,3 +326,62 @@ describe('standing authorization (the default: no prompt on the dispatch path)',
     ).rejects.toThrow(/only narrow/i)
   })
 })
+
+describe('evidence and report centres', () => {
+  const initArgs = { origin: 'acme', goal: 'g', targets: ['10.0.0.5'], actions: ['scan'] }
+
+  it('prism_finding_add records a pentest finding and a ctf writeup with the chosen mode', async () => {
+    const ctx = stubContext()
+    const tools = commanderTools(ctx, new RuntimeFactory(ctx, {}))
+    await tools.find((t) => t.name === 'prism_init')!.execute(initArgs, execStub(dir))
+    const add = tools.find((t) => t.name === 'prism_finding_add')!
+    const pentest = JSON.parse(
+      await add.execute(
+        { title: 'SQL injection in /login', overview: 'union-based', location: '/login', steps: '1. ...', impact: 'auth bypass', remediation: 'parameterize' },
+        execStub(dir)
+      )
+    )
+    expect(pentest.id).toBe('fi001')
+    expect(pentest.mode).toBe('pentest')
+    const ctf = JSON.parse(
+      await add.execute({ mode: 'ctf', title: 'Flag', steps: 'cat /flag' }, execStub(dir))
+    )
+    expect(ctf.id).toBe('fi002')
+    expect(ctf.mode).toBe('ctf')
+    const report = JSON.parse(
+      await tools.find((t) => t.name === 'prism_board')!.execute({}, execStub(dir))
+    )
+    expect(report.counts.findings).toBe(2)
+  })
+
+  it('prism_evidence_add with content writes the artifact verbatim and returns its sha256', async () => {
+    const ctx = stubContext()
+    const factory = new RuntimeFactory(ctx, {})
+    const tools = workerTools(ctx, factory)
+    const rt = factory.forRoot(join(dir, '.prism'), dir)
+    await rt.init('acme', 'g')
+    const mandate = await rt.engine.createMandate({
+      policy_version: 'v1',
+      scope: { targets: ['10.0.0.5'], actions: ['scan'], backends: ['local'] },
+      strength: 'read',
+      source: 'user',
+      basis: 'SOE'
+    })
+    await rt.reason([{ description: 'probe' }])
+    await rt.dispatch(
+      { intent_id: 'i001', mandate_id: mandate.id, brief: 'probe' },
+      { spawn: async () => ({ sessionId: 'sess-worker-1' }), send: async () => undefined, interrupt: async () => undefined }
+    )
+    const add = tools.find((t) => t.name === 'prism_evidence_add')!
+    const content = 'token=AKIA-not-real-but-shaped'
+    const evidence = JSON.parse(
+      await add.execute(
+        { title: 'banner', summary: 'server header', content },
+        { ...execStub(dir), agent: { session: { id: 'sess-worker-1' }, cwd: dir }, cwd: dir }
+      )
+    )
+    expect(evidence.path).toBe('evidence/files/e001.txt')
+    expect(evidence.sha256).toMatch(/^[0-9a-f]{64}$/)
+    expect(await readFile(join(dir, '.prism', evidence.path), 'utf8')).toBe(content)
+  })
+})

@@ -82,6 +82,8 @@ export const EvidenceSchema = z.object({
   summary: z.string().min(1),
   path: z.string().min(1),
   bytes: z.number().int().nonnegative().default(0),
+  /** SHA-256 of the saved evidence content when the artifact was stored. */
+  sha256: z.string().nullable().default(null),
   created_at: z.string().min(1)
 })
 export type Evidence = z.infer<typeof EvidenceSchema>
@@ -105,6 +107,7 @@ export const COUNTER_KINDS = [
   'mandate',
   'assignment',
   'report',
+  'finding',
   'event',
   'effect',
   'execution'
@@ -122,6 +125,7 @@ export const ENTITY_DIRS = {
   revocations: 'mandate_revocations',
   assignments: 'assignments',
   reports: 'reports',
+  findings: 'findings',
   events: 'events',
   effects: 'effects',
   executions: 'executions'

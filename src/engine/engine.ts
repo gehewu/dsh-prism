@@ -5,10 +5,11 @@
 // projection. Keeping a single writer is what makes reference integrity,
 // deduplication and the outbox ordering enforceable instead of advisory.
 import { join } from 'node:path'
-import { mkdir, readdir } from 'node:fs/promises'
+import { lstat, mkdir, open, readdir, unlink } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
 import { GraphStore } from '../graph/store.js'
 import { atomicWriteJson, existsPath, readJson } from '../graph/lock.js'
-import { ENTITY_DIRS, EvidenceSchema, type Evidence, type Intent } from '../graph/types.js'
+import { ENTITY_DIRS, EvidenceSchema, FactSchema, type Evidence, type Intent } from '../graph/types.js'
 import { firstOutOfScope } from '../domain/scope.js'
 import {
   ASSIGNMENT_STATUSES,
@@ -17,6 +18,7 @@ import {
   EffectSchema,
   EventRecordSchema,
   ExecutionRecordSchema,
+  FindingSchema,
   MandateSchema,
   ReportSchema,
   migrate,
@@ -27,6 +29,8 @@ import {
   type Effect,
   type EventRecord,
   type ExecutionRecord,
+  type Finding,
+  type FindingMode,
   type Mandate,
   type MandateScope,
   type MandateStrength,
@@ -35,6 +39,24 @@ import {
 } from '../domain/index.js'
 
 const nowIso = () => new Date().toISOString()
+
+/** Store new bodies below a dedicated, non-indexed directory. Accept old
+ * evidence/<name> spelling, but never use the supplied path as an absolute path. */
+function evidenceBodyPath(id: string, requested?: string): string {
+  const name = (requested || `${id}.txt`).replaceAll('\\', '/').replace(/^evidence\/(?:files\/)?/, '')
+  if (name.split('/').some((part) => !part || /[<>:"|?*\x00-\x1f]|[. ]$/.test(part) ||
+    /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part))) {
+    throw new Error('Invalid evidence path or path escapes the document directory')
+  }
+  return `evidence/files/${name}`
+}
+
+async function requireDirectory(path: string): Promise<void> {
+  await mkdir(path, { mode: 0o700 }).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'EEXIST') throw error
+  })
+  if (!(await lstat(path)).isDirectory()) throw new Error('Expected a local directory, not a file or link')
+}
 
 /** Actions whose execution always needs a human confirmation, at any mandate strength. */
 export const HIGH_RISK_ACTIONS = ['exploit', 'credential', 'write', 'submit', 'exfil', 'modify'] as const
@@ -372,19 +394,130 @@ export class PrismEngine {
    * Record an immutable evidence artifact a worker actually observed (a flag
    * file, config, banner, hash). Evidence ids are cited from fact.evidence.
    * path defaults to a synthetic in-tree location so it is never empty.
+   *
+   * Body files are isolated from the index. Existing files are never replaced;
+   * a failed index write rolls back only the body created by this operation.
    */
-  async addEvidence(input: { title: string; summary: string; path?: string; bytes?: number }): Promise<Evidence> {
-    const id = await this.store.nextId('evidence', 'e', ENTITY_DIRS.evidence)
+  async addEvidence(input: {
+    title: string
+    summary: string
+    path?: string
+    bytes?: number
+    content?: string
+    /** Pre-assigned id so the content file name matches the record id. */
+    id?: string
+  }): Promise<Evidence> {
+    const id = input.id ?? (await this.store.nextId('evidence', 'e', ENTITY_DIRS.evidence))
+    const body = input.content === undefined ? null : Buffer.from(input.content, 'utf8')
     const evidence = EvidenceSchema.parse({
       id,
       title: input.title,
       summary: input.summary,
-      path: input.path !== undefined && input.path.length > 0 ? input.path : `evidence/${id}`,
-      bytes: input.bytes ?? 0,
+      path: body ? evidenceBodyPath(id, input.path) : (input.path || `evidence/${id}`),
+      bytes: body ? body.length : (input.bytes ?? 0),
+      sha256: body ? createHash('sha256').update(body).digest('hex') : null,
       created_at: nowIso()
     })
-    await this.store.writeEntity(ENTITY_DIRS.evidence, id, evidence)
+    const save = () => this.store.writeEntity(ENTITY_DIRS.evidence, id, evidence)
+    const index = this.store.entityDir(ENTITY_DIRS.evidence)
+    await requireDirectory(index)
+    if (!body) {
+      await save()
+      return evidence
+    }
+
+    const parts = evidence.path.split('/')
+    let parent = index
+    for (const part of parts.slice(1, -1)) {
+      parent = join(parent, part)
+      await requireDirectory(parent)
+    }
+    const path = join(this.root, evidence.path)
+    // Only enter rollback after creating our own file. A conflict must never
+    // unlink another record's body, even when two writers choose the same name.
+    const file = await open(path, 'wx', 0o600)
+    try {
+      try {
+        await file.writeFile(body)
+        await file.sync()
+      } finally {
+        await file.close()
+      }
+      await save()
+    } catch (error) {
+      try {
+        await unlink(path)
+      } catch (cleanup) {
+        throw new AggregateError([error, cleanup], `Failed to roll back file for ${id}; manual review required`)
+      }
+      throw error
+    }
     return evidence
+  }
+
+  // -- findings (structured report entries) --------------------------------
+
+  /**
+   * Add a structured finding: a pentest vulnerability (mode `pentest`) or a
+   * CTF challenge writeup (mode `ctf`). The five text sections are stored
+   * verbatim — they are written for a human audience, not for the graph.
+   */
+  async addFinding(input: {
+    mode?: FindingMode
+    title: string
+    overview?: string
+    location?: string
+    steps?: string
+    impact?: string
+    remediation?: string
+    evidence?: string[]
+    facts?: string[]
+  }): Promise<Finding> {
+    await this.open()
+    const id = await this.store.nextId('finding', 'fi', ENTITY_DIRS.findings)
+    const finding = FindingSchema.parse({
+      id,
+      mode: input.mode ?? 'pentest',
+      title: input.title,
+      overview: input.overview ?? '',
+      location: input.location ?? '',
+      steps: input.steps ?? '',
+      impact: input.impact ?? '',
+      remediation: input.remediation ?? '',
+      evidence: input.evidence ?? [],
+      facts: input.facts ?? [],
+      created_at: nowIso()
+    })
+    const errors = await this.referenceErrors(finding)
+    if (errors.length) throw new Error(errors.join('; '))
+    await this.store.writeEntity(ENTITY_DIRS.findings, id, finding)
+    return finding
+  }
+
+  private async referenceErrors(record: Finding): Promise<string[]> {
+    const errors: string[] = []
+    for (const [kind, ids] of [['fact', record.facts], ['evidence', record.evidence]] as const) {
+      const schema = kind === 'fact' ? FactSchema : EvidenceSchema
+      for (const id of new Set(ids)) {
+        if (!schema.shape.id.safeParse(id).success) {
+          errors.push(`${record.id}: invalid ${kind} id`)
+          continue
+        }
+        try {
+          const dir = kind === 'fact' ? ENTITY_DIRS.facts : ENTITY_DIRS.evidence
+          const row = await this.store.readEntity<{ id: string }>(dir, id, schema)
+          if (row.id !== id) errors.push(`${record.id}: mismatched ${kind} ${id}`)
+        } catch (error) {
+          const reason = (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'missing' : 'unreadable'
+          errors.push(`${record.id}: ${reason} ${kind} ${id}`)
+        }
+      }
+    }
+    return errors
+  }
+
+  async listFindings(): Promise<Finding[]> {
+    return this.store.listEntities(ENTITY_DIRS.findings, FindingSchema)
   }
 
   // -- events (persist first, then route) ----------------------------------
@@ -659,13 +792,16 @@ export class PrismEngine {
     for (const x of await this.listExecutions()) {
       if (!assignmentIds.has(x.assignment_id)) errors.push(`execution ${x.id} references missing assignment ${x.assignment_id}`)
     }
+    for (const finding of await this.listFindings()) {
+      errors.push(...await this.referenceErrors(finding))
+    }
     return { ok: errors.length === 0, errors }
   }
 
   /** Current schema version on disk (0 for a legacy graph). */
   async schemaVersion(): Promise<number> {
     try {
-      const raw = JSON.parse(await readJson(join(this.root, 'project.json'))) as { schema_version?: number }
+      const raw = await readJson<{ schema_version?: number }>(this.store.projectFile)
       return raw.schema_version ?? 0
     } catch {
       return 0

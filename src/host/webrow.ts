@@ -76,9 +76,12 @@ export async function payloadFor(view: ViewName, root: string): Promise<unknown>
   }
 }
 
-/** Redact the serialized payload without breaking JSON (replacements carry no quotes). */
+/** Sanitize values before JSON encoding so a match cannot eat delimiters or adjacent fields. */
 export function serializeView(response: ViewOk | ViewError): string {
-  return redactSecrets(JSON.stringify(response))
+  return JSON.stringify(response, (key, value) => {
+    if (/^(?:password|passwd|pwd|token|secret|api[_-]?key)$/i.test(key) && value != null) return '[redacted]'
+    return typeof value === 'string' ? redactSecrets(value) : value
+  })
 }
 
 /** Never create or write anything: the route only reads an existing `.prism/`. */

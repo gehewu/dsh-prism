@@ -83,7 +83,22 @@ window.__ModuleLoader__.load({
         resume: '接班',
         recentReports: '最近回报',
         cursor: '游标',
-        job: '作业'
+        job: '作业',
+        findings: '结构化发现',
+        findingPentest: '渗透测试报告',
+        findingCtf: 'CTF Writeup',
+        findingOverview: '漏洞概述',
+        findingLocation: '漏洞位置',
+        findingSteps: '复现方法/步骤',
+        findingImpact: '漏洞危害',
+        findingRemediation: '修复建议',
+        ctfOverview: '挑战概述',
+        ctfLocation: '目标与入口',
+        ctfSteps: '解题步骤',
+        ctfImpact: '收获与影响',
+        ctfRemediation: '防御建议',
+        noFindings: '暂无结构化发现',
+        sha256: 'SHA-256'
       },
       en: {
         tab: 'Prism',
@@ -142,7 +157,22 @@ window.__ModuleLoader__.load({
         resume: 'Resume',
         recentReports: 'Recent reports',
         cursor: 'Cursor',
-        job: 'Job'
+        job: 'Job',
+        findings: 'Structured findings',
+        findingPentest: 'Pentest report',
+        findingCtf: 'CTF writeup',
+        findingOverview: 'Overview',
+        findingLocation: 'Location',
+        findingSteps: 'Reproduction steps',
+        findingImpact: 'Impact',
+        findingRemediation: 'Remediation',
+        ctfOverview: 'Challenge overview',
+        ctfLocation: 'Target and entry point',
+        ctfSteps: 'Solution steps',
+        ctfImpact: 'Takeaways and impact',
+        ctfRemediation: 'Defense advice',
+        noFindings: 'No structured findings yet',
+        sha256: 'SHA-256'
       }
     }
 
@@ -162,7 +192,9 @@ window.__ModuleLoader__.load({
       interrupted: '#b45309',
       paused: '#64748b',
       cancelled: '#64748b',
-      unknown: '#64748b'
+      unknown: '#64748b',
+      pentest: '#0d9488',
+      ctf: '#7c3aed'
     }
     const KIND_COLOR = { fact: '#0d9488', intent: '#7c3aed', assignment: '#2563eb' }
     // Legend label key per node kind, so adding a kind touches one place.
@@ -276,6 +308,9 @@ window.__ModuleLoader__.load({
 .prism-row:hover { background: var(--p-surface-2); }
 .prism-mono { font-family: var(--p-mono); font-size: 11.5px; letter-spacing: -0.01em; }
 .prism-id { color: var(--p-faint); flex: 0 0 auto; padding-top: 1px; }
+.prism-digest { margin-top: 3px; font-size: 11.5px; color: var(--p-muted); overflow-wrap: anywhere; }
+.prism-digest code { white-space: normal; user-select: all; }
+.prism-digest code:focus-visible { outline: 2px solid var(--p-accent); outline-offset: 2px; }
 .prism-row-main { min-width: 0; flex: 1 1 auto; }
 .prism-row-title {
   font-size: 12.5px; overflow-wrap: anywhere;
@@ -925,7 +960,13 @@ window.__ModuleLoader__.load({
                         `${clip(item.path, 96)}${
                           item.bytes === undefined || item.bytes === null ? '' : ` · ${item.bytes} B`
                         }`
-                      )
+                      ),
+                  h('div', { className: 'prism-digest' },
+                    `${t.sha256} `,
+                    typeof item.sha256 === 'string' && /^[a-f0-9]{64}$/i.test(item.sha256)
+                      ? h('code', { className: 'prism-mono', tabIndex: 0 }, item.sha256)
+                      : t.missing
+                  )
                 )
               )
             )
@@ -978,14 +1019,66 @@ window.__ModuleLoader__.load({
       )
     }
 
+    function FindingSection(props) {
+      const value = props.value === undefined || props.value === null ? '' : String(props.value)
+      if (value.trim() === '') return null
+      return h(
+        'div',
+        { className: 'prism-finding-section', style: { marginTop: 6 } },
+        h('div', { className: 'prism-finding-label', style: { fontSize: 11, color: 'var(--p-faint)' } }, props.label),
+        h(
+          'div',
+          { className: 'prism-finding-text', style: { fontSize: 12.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } },
+          value
+        )
+      )
+    }
+
+    function FindingCard(props) {
+      const t = props.t
+      const finding = props.finding
+      const ctf = finding.mode === 'ctf'
+      const sections = [
+        [ctf ? t.ctfOverview : t.findingOverview, finding.overview],
+        [ctf ? t.ctfLocation : t.findingLocation, finding.location],
+        [ctf ? t.ctfSteps : t.findingSteps, finding.steps],
+        [ctf ? t.ctfImpact : t.findingImpact, finding.impact],
+        [ctf ? t.ctfRemediation : t.findingRemediation, finding.remediation]
+      ]
+      return h(
+        'div',
+        { className: 'prism-row', key: finding.id },
+        h('span', { className: 'prism-id prism-mono' }, finding.id),
+        h(
+          'div',
+          { className: 'prism-row-main' },
+          h(
+            'div',
+            { className: 'prism-row-title', style: { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' } },
+            h(StateChip, { state: finding.mode, label: ctf ? t.findingCtf : t.findingPentest }),
+            h('strong', null, finding.title)
+          ),
+          sections.map(([label, value]) => h(FindingSection, { key: label, label, value })),
+          Array.isArray(finding.evidence) && finding.evidence.length > 0
+            ? h('div', { className: 'prism-row-sub prism-mono', style: { color: 'var(--p-faint)' } }, `evidence: ${finding.evidence.join(', ')}`)
+            : null,
+          Array.isArray(finding.facts) && finding.facts.length > 0
+            ? h('div', { className: 'prism-row-sub prism-mono', style: { color: 'var(--p-faint)' } }, `facts: ${finding.facts.join(', ')}`)
+            : null
+        )
+      )
+    }
+
     function ReportView(props) {
       const t = props.t
       const payload = props.payload
       if (payload === null || typeof payload !== 'object') return h(Empty, { t })
+      const findings = Array.isArray(payload.findings) ? payload.findings : []
       const metrics = [
         [t.facts, payload.facts ?? 0],
         [t.intentsOpen, payload.intents ? payload.intents.open : 0],
-        [t.intentsDone, payload.intents ? payload.intents.done : 0]
+        [t.intentsDone, payload.intents ? payload.intents.done : 0],
+        [t.findings, findings.length]
       ]
       return h(
         'div',
@@ -1000,6 +1093,20 @@ window.__ModuleLoader__.load({
               h('div', { className: 'prism-kpi-num' }, String(value)),
               h('div', { className: 'prism-kpi-label' }, label)
             )
+          )
+        ),
+        h(
+          'div',
+          { style: { marginBottom: 12 } },
+          h(
+            Card,
+            { title: t.findings, count: findings.length },
+            findings.length === 0
+              ? h(Empty, { text: t.noFindings })
+              : findings
+                  .slice()
+                  .reverse()
+                  .map((finding) => h(FindingCard, { key: finding.id, finding, t }))
           )
         ),
         h(Distribution, { t, title: t.assignments, record: payload.assignments }),
@@ -1211,7 +1318,8 @@ window.__ModuleLoader__.load({
         frontier: openIntents,
         workers: c.assignments ?? assignments.length,
         evidence: c.evidence ?? 0,
-        report: c.reports ?? 0
+        // Prefer structured entries; older projects have only the historical list.
+        report: c.findings || c.reports || 0
       }
 
       return h(
@@ -1276,7 +1384,10 @@ window.__ModuleLoader__.load({
                 }
               },
               t[id],
-              counts[id] > 0 ? h('span', { className: 'prism-tab-count' }, String(counts[id])) : null
+              counts[id] > 0 ? h('span', {
+                className: 'prism-tab-count',
+                title: id === 'report' ? (c.findings ? t.findings : t.recentReports) : undefined
+              }, String(counts[id])) : null
             )
           )
         ),

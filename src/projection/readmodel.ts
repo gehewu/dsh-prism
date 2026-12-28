@@ -72,6 +72,7 @@ export interface BoardView {
     assignments: number
     active: number
     reports: number
+    findings: number
     executions: number
     evidence: number
   }
@@ -96,7 +97,7 @@ export async function buildBoard(engine: PrismEngine, recovered: string[] = []):
       pending_effects: 0,
       unknown_effects: 0,
       recovered,
-      counts: { facts: 0, intents: 0, assignments: 0, active: 0, reports: 0, executions: 0, evidence: 0 }
+      counts: { facts: 0, intents: 0, assignments: 0, active: 0, reports: 0, findings: 0, executions: 0, evidence: 0 }
     }
   }
   const project = await engine.store.loadProject()
@@ -118,12 +119,13 @@ export async function buildBoard(engine: PrismEngine, recovered: string[] = []):
         claimed_by: i.claimed_by,
         backend: i.backend
       }))
-  const [assignments, reports, effects, executions, evidence] = await Promise.all([
+  const [assignments, reports, effects, executions, evidence, findings] = await Promise.all([
     engine.listAssignments(),
     engine.listReports(),
     engine.listEffects(),
     engine.listExecutions(),
-    engine.store.listEntities('evidence', EvidenceSchema)
+    engine.store.listEntities('evidence', EvidenceSchema),
+    engine.listFindings()
   ])
   return {
     present: true,
@@ -173,6 +175,7 @@ export async function buildBoard(engine: PrismEngine, recovered: string[] = []):
       assignments: assignments.length,
       active: assignments.filter((a) => ['running', 'spawned', 'waiting'].includes(a.status)).length,
       reports: reports.length,
+      findings: findings.length,
       executions: executions.length,
       evidence: evidence.length
     }
@@ -218,7 +221,7 @@ export async function buildWorkers(engine: PrismEngine): Promise<WorkersView> {
 }
 
 export interface EvidenceView {
-  items: { id: string; title: string; summary: string; path: string; bytes: number }[]
+  items: { id: string; title: string; summary: string; path: string; bytes: number; sha256: string | null; created_at: string }[]
 }
 
 /** Evidence view: recorded evidence nodes only (never file contents). */
@@ -231,9 +234,25 @@ export async function buildEvidence(engine: PrismEngine): Promise<EvidenceView> 
       title: oneLine(e.title, 160),
       summary: oneLine(e.summary, 400),
       path: e.path,
-      bytes: e.bytes
+      bytes: e.bytes,
+      sha256: e.sha256 ?? null,
+      created_at: e.created_at
     }))
   }
+}
+
+export interface FindingView {
+  id: string
+  mode: string
+  title: string
+  overview: string
+  location: string
+  steps: string
+  impact: string
+  remediation: string
+  evidence: string[]
+  facts: string[]
+  created_at: string
 }
 
 export interface ReportView2 {
@@ -245,6 +264,8 @@ export interface ReportView2 {
   assignments: Record<string, number>
   reports: ReportView[]
   effects: Record<string, number>
+  findings: FindingView[]
+  finding_modes: Record<string, number>
 }/** Engagement report: the numbers a human reads at the end of a run. */
 export async function buildReport(engine: PrismEngine): Promise<ReportView2> {
   if (!(await existsPath(engine.root))) {
@@ -256,16 +277,19 @@ export async function buildReport(engine: PrismEngine): Promise<ReportView2> {
       intents: { open: 0, done: 0 },
       assignments: {},
       reports: [],
-      effects: {}
+      effects: {},
+      findings: [],
+      finding_modes: {}
     }
   }
   const project = await engine.store.loadProject()
-  const [intents, facts, assignments, reports, effects] = await Promise.all([
+  const [intents, facts, assignments, reports, effects, findings] = await Promise.all([
     engine.store.listIntents(),
     engine.store.listFacts(),
     engine.listAssignments(),
     engine.listReports(),
-    engine.listEffects()
+    engine.listEffects(),
+    engine.listFindings()
   ])
   const tally = (values: string[]) =>
     values.reduce<Record<string, number>>((acc, v) => {
@@ -286,7 +310,21 @@ export async function buildReport(engine: PrismEngine): Promise<ReportView2> {
       text: oneLine(r.text, 400),
       facts: r.facts
     })),
-    effects: tally(effects.map((e) => e.status))
+    effects: tally(effects.map((e) => e.status)),
+    findings: findings.map((f) => ({
+      id: f.id,
+      mode: f.mode,
+      title: oneLine(f.title, 200),
+      overview: f.overview,
+      location: f.location,
+      steps: f.steps,
+      impact: f.impact,
+      remediation: f.remediation,
+      evidence: f.evidence,
+      facts: f.facts,
+      created_at: f.created_at
+    })),
+    finding_modes: tally(findings.map((f) => f.mode))
   }
 }
 

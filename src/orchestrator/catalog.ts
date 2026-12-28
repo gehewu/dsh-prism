@@ -15,7 +15,8 @@ export const COMMANDER_TOOL_NAMES = [
   'prism_verify',
   'prism_effect_resolve',
   'prism_capabilities',
-  'prism_tighten'
+  'prism_tighten',
+  'prism_finding_add'
 ] as const
 
 export const WORKER_EXEC_TOOLS = [

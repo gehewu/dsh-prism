@@ -1,6 +1,6 @@
 // Windows-safe helpers: a directory-based advisory lock (replaces POSIX fcntl),
 // an atomic JSON write (temp + fsync + rename), and a JSON reader.
-import { mkdir, rm, stat, readFile, writeFile, unlink, open, rename, access } from 'node:fs/promises'
+import { mkdir, rm, stat, readFile, writeFile, unlink, open, rename, access, link } from 'node:fs/promises'
 import { dirname, basename, join } from 'node:path'
 import { randomBytes } from 'node:crypto'
 
@@ -81,23 +81,31 @@ export async function withLock<T>(
   }
 }
 
-/** Write JSON atomically: temp file in the same dir, fsync, then rename. */
-export async function atomicWriteJson(path: string, data: unknown): Promise<void> {
+/** Publish complete JSON; create-only records must never replace a prior destination. */
+export async function atomicWriteJson(path: string, data: unknown, options: { exclusive?: boolean } = {}): Promise<void> {
   const dir = dirname(path)
   const tmp = join(dir, `.${basename(path)}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`)
-  const fh = await open(tmp, 'w')
+  const fh = await open(tmp, 'wx', 0o600)
   try {
-    await fh.writeFile(JSON.stringify(data, null, 2) + '\n', 'utf8')
-    await fh.sync()
-  } finally {
-    await fh.close()
-  }
-  try {
-    await rename(tmp, path)
+    try {
+      await fh.writeFile(JSON.stringify(data, null, 2) + '\n', 'utf8')
+      await fh.sync()
+    } finally {
+      await fh.close()
+    }
+    if (options.exclusive) {
+      // Same-directory hard links publish atomically and fail if the name is taken.
+      await link(tmp, path)
+    } else {
+      await rename(tmp, path)
+      return
+    }
   } catch (err) {
     await unlink(tmp).catch(() => undefined)
     throw err
   }
+  // Publication succeeded; a cleanup error must not trigger rollback of the body.
+  await unlink(tmp).catch(() => undefined)
 }
 
 export async function readJson<T = unknown>(path: string): Promise<T> {
