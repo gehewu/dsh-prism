@@ -76,8 +76,9 @@ dsh-prism/
 
 ## 6. 只读界面与面板
 
-- **数据通道**：`GET /prism/view?view=<board|graph|frontier|workers|evidence|report>&session=<id>`，同源只读。仅接受 session id，不接受任何路径参数；工作目录由宿主 session 解析后拼接 `.prism/`。普通会话即便目录中存在 `.prism/` 也返回 `present:false`（双重门禁：engagement 存在且该会话预设为 `prism`）。
-- **面板**：`client/prism-client.js` 注册 `conversation.view#prism`（与「对话 / 轨迹」同排的会话页签）。顶部展示 `origin · goal` 与关键指标，下方为五个子页签：**图谱 / 前沿 / 工兵 / 证据 / 报告**，全部只读 `.prism/`，页签可见时每 4 秒刷新。
+- **数据通道**：`GET /prism/view?view=<board|audit|graph|frontier|workers|evidence|report>&session=<id>`，同源只读。仅接受 session id，不接受任何路径参数；工作目录由宿主 session 解析后拼接 `.prism/`。普通会话即便目录中存在 `.prism/` 也返回 `present:false`（双重门禁：engagement 存在且该会话预设为 `prism`）。
+- **面板**：`client/prism-client.js` 注册 `conversation.view#prism`（与「对话 / 轨迹」同排的会话页签）。顶部展示 `origin · goal` 与关键指标，下方为**总览 / 图谱 / 前沿 / 工兵 / 证据 / 报告 / 审计时间线**，全部只读 `.prism/`，页签可见时每 4 秒刷新。
+- **审计**：总览和时间线共享 `audit` 投影。总览显示项目资料、授权声明是否留存和最近三条记录。时间线按时间倒序展示项目创建、凭证签发与撤销、保护机制报告和人工复核请求，不返回原始授权文本、撤销原因和保护报告详情。每条对应一条现存记录，已被覆盖或删除的记录无法复原，不能用作不可篡改日志。
 - **图谱**：同层 SVG，三列（事实 / 意图 / 派单），边为贝塞尔曲线（结果边虚线），节点可点选、键盘聚焦、悬停高亮相邻。报告、执行、证据的数量以活动计数展示，不逐条绘制为节点。
 
 ## 7. 前沿（Frontier）：图的工作队列
@@ -115,7 +116,7 @@ dsh-prism/
 
 ## 9. 设计取舍
 
-核心设计（单个授权 engagement、指挥官经 Fact–Intent 图指挥可替换 worker、事件驱动可恢复、`.prism/` 权威存储、`PrismEngine` 唯一写者、不可变 Mandate、角色互斥、只读五视图、Windows 本机 + 可选 Kali）在实现中全部保留；以下为实现层与早期设计稿的差异及原因：
+核心设计（单个授权 engagement、指挥官经 Fact–Intent 图指挥可替换 worker、事件驱动可恢复、`.prism/` 权威存储、`PrismEngine` 唯一写者、不可变 Mandate、角色互斥、只读面板、Windows 本机 + 可选 Kali）在实现中全部保留；以下为实现层与早期设计稿的差异及原因：
 
 | 项 | 早期设想 | 实际做法 | 原因 |
 |---|---|---|---|

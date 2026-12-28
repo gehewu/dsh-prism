@@ -22,6 +22,7 @@ function fakeReact(renders: string[]) {
     createElement,
     useState: (initial: unknown) => [typeof initial === 'function' ? (initial as () => unknown)() : initial, () => undefined],
     useEffect: () => undefined,
+    useRef: (current: unknown) => ({ current }),
     useCallback: (fn: unknown) => fn
   }
 }
@@ -33,9 +34,12 @@ interface Loaded {
 }
 
 /** Load the bundle the way the host's module table does: through __ModuleLoader__.load. */
-function loadClient(options: { locale?: string; fetch?: unknown } = {}): Loaded {
+type ClientOptions = { locale?: string; fetch?: unknown; useState?: (initial: any) => unknown[] }
+
+function loadClient(options: ClientOptions = {}): Loaded {
   const renders: string[] = []
   const react = fakeReact(renders)
+  if (options.useState) react.useState = options.useState
   let captured: { id: string; plugin: any } | null = null
   const sandbox: Record<string, unknown> = {
     window: {
@@ -68,12 +72,13 @@ interface Registration {
   label?: string | (() => string)
 }
 
-function applyAndCollect(): { registered: Registration[]; injected: string[]; components: Map<string, any> } {
-  const loaded = loadClient()
+function applyAndCollect(options: ClientOptions = {}): { registered: Registration[]; injected: string[]; components: Map<string, any> } {
+  const loaded = loadClient(options)
   const registered: Registration[] = []
   const injected: string[] = []
   const components = new Map<string, any>()
   const ctx = {
+    locale: { current: options.locale },
     slots: {
       inject(owner: string, install: () => unknown) {
         injected.push(owner)
@@ -163,6 +168,69 @@ describe('P8 client bundle contract', () => {
     expect(element.props.className).toBe('prism-root')
     // Nothing is claimed about the engagement until the board answers.
     expect(element.props.children[0].props.className).toBe('prism-top')
+    const tabs = element.props.children[1].props.children[0]
+    expect(tabs.map((tab: any) => tab.props.children[0])).toEqual([
+      '总览', '图谱', '前沿', '工兵', '证据', '报告', '审计时间线'
+    ])
+    expect(tabs.map((tab: any) => tab.props.tabIndex)).toEqual([0, -1, -1, -1, -1, -1, -1])
+    expect(element.props.children[2].props['aria-label']).toBe('总览')
+  })
+
+  it('previews three records, filters the timeline and discards stale responses', () => {
+    const at = '2026-01-01T12:00:00Z'
+    const entries = [
+      { at, kind: 'review' }, { at, kind: 'safeguard', actions: ['pause'] },
+      { at, kind: 'issued', mandate: 'md001' }, { at, kind: 'created' }
+    ]
+    const board = { present: true, goal: 'First project', frontier: { ready: [1], available: [1], blocked: [2] } }
+    const audit = { entries, incomplete: true, created_at: at, has_statement: true }
+    // Model already loaded responses without running a polling timer.
+    let selection: unknown = null
+    let filter = 'all'
+    const { components } = applyAndCollect({
+      locale: 'en',
+      useState(initial) {
+        if (initial === null) return [selection, (next: unknown) => { selection = next }]
+        if (initial === 'all') return [filter, (next: string) => { filter = next }]
+        if (initial?.view) return [{
+          status: 'ok', for: 'first', view: initial.view === 'board' ? 'board' : 'audit',
+          payload: initial.view === 'board' ? board : audit
+        }, () => undefined]
+        return [initial, () => undefined]
+      }
+    })
+    const component = components.get('conversation.view#prism')!
+    const render = (sessionId = 'first') => {
+      const wrapper = component({ sessionId })
+      return wrapper.type(wrapper.props).props.children
+    }
+    const content = (panel: any) => {
+      const child = panel.props.children.at(-1)
+      return child.type(child.props).props.children
+    }
+    const rows = (card: any) => card.props.children[0].props.children[0]
+    const [header, , panel] = render()
+    expect(header.props.children[1].props.cells[1].value).toBe(2)
+    const [notice, summary, bar, preview] = content(panel)
+    expect(notice.props.role).toBe('status')
+    expect(JSON.stringify(summary)).toContain('First project')
+    expect(rows(preview)).toHaveLength(3)
+    bar.props.children[1].props.onClick()
+    const [, tabs, timeline] = render()
+    expect(timeline.props['aria-label']).toBe('Audit timeline')
+    const [, , controls, history] = content(timeline)
+    expect(rows(history)).toHaveLength(4)
+    controls.props.children[1].props.onChange({ target: { value: 'safety' } })
+    const filtered = rows(content(render()[2])[3])
+    expect(filtered).toHaveLength(2)
+    expect(JSON.stringify(filtered)).toContain('Human review requested')
+    expect(JSON.stringify(filtered)).not.toContain('md001')
+    tabs.props.children[0][1].props.onClick()
+    expect(render()[2].props.children.at(-1).type).toBe('p') // waiting for graph, not rendering audit as graph
+    const switched = render('second')
+    expect(switched[2].props['aria-label']).toBe('Overview')
+    expect(JSON.stringify(switched)).not.toContain('First project')
+    expect(JSON.stringify(switched)).not.toContain('md001')
   })
 
   it('draws the graph as SVG rather than a table', () => {

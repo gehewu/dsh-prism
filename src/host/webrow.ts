@@ -1,6 +1,6 @@
 // Read-only HTTP views of `.prism/` for the web client.
 //
-// The five views are served as same-origin JSON instead of a typert `@Remote`
+// The views are served as same-origin JSON instead of a typert `@Remote`
 // surface: generating a Remote contract needs the DSH monorepo's `build:lib`
 // codegen, which an out-of-tree bundle cannot run (see D22). The route is
 // strictly read-only, session-scoped, and never accepts a path from the client.
@@ -10,10 +10,11 @@ import { isAbsolute, join } from 'node:path'
 import { PrismEngine } from '../engine/engine.js'
 import { liveSessionCwd } from './cwd.js'
 import { buildBoard, buildEvidence, buildGraph, buildReport, buildWorkers } from '../projection/readmodel.js'
+import { buildAudit } from '../projection/audit.js'
 import { redactSecrets } from '../projection/untrusted.js'
 
-/** The five views of SPEC §P8, plus the board the commander reads. */
-export const VIEW_NAMES = ['board', 'graph', 'frontier', 'workers', 'evidence', 'report'] as const
+/** Overview and timeline share the same read-only audit snapshot. */
+export const VIEW_NAMES = ['board', 'audit', 'graph', 'frontier', 'workers', 'evidence', 'report'] as const
 export type ViewName = (typeof VIEW_NAMES)[number]
 
 export const ROUTE_PATH = '/prism/view'
@@ -58,6 +59,8 @@ export function parseViewQuery(url: string): { view: ViewName; sessionId: string
 export async function payloadFor(view: ViewName, root: string): Promise<unknown> {
   const engine = new PrismEngine(root)
   switch (view) {
+    case 'audit':
+      return buildAudit(engine)
     case 'board':
       return await buildBoard(engine)
     case 'frontier':

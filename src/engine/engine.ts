@@ -674,6 +674,8 @@ export class PrismEngine {
 
   /** Test/ops helper: write a record at a caller-chosen id (imports, fixtures). */
   async importEntity(dirName: string, id: string, value: unknown): Promise<void> {
+    // Safety notices also need to persist in existing projects created without this directory.
+    if (dirName === 'watchdog') await mkdir(join(this.root, 'watchdog'), { recursive: true })
     await atomicWriteJson(join(this.root, dirName, `${id}.json`), value)
   }
 

@@ -94,6 +94,51 @@ describe('P8 read-only view route', () => {
     }
   })
 
+  it('projects only stored audit metadata in time order and respects session scope', async () => {
+    const { engine } = runtime
+    await engine.init('demo', 'review', 'private statement')
+    const m = await engine.createMandate({
+      policy_version: 'v1', scope: { targets: [], actions: ['read'], backends: ['local'] },
+      strength: 'read', source: 'user', basis: 'private basis'
+    })
+    await engine.revokeMandate(m.id, 'private reason')
+    const at = '2038-03-14T10:00:00Z'
+    await runtime.watchdog().persist({
+      wrote_at: at, findings: [], actions: [{ op: 'pause', detail: 'private detail' }]
+    })
+    await engine.importEntity('watchdog', 'human-1', {
+      wrote_at: '2038-03-14T11:00:00+02:00', kind: 'request-human', detail: 'private note'
+    })
+    const handler = createViewHandler(resolver())
+    const path = `${ROUTE_PATH}?view=audit&session=`
+    const response = await call(handler, path + 'session-1')
+    expect(response.status).toBe(200)
+    expect(response.headers['cache-control']).toBe('no-store')
+    expect(response.body).not.toContain('private')
+    expect(json(response).payload).toEqual({
+      created_at: expect.any(String), has_statement: true, incomplete: false,
+      entries: [
+        { at, kind: 'safeguard', actions: ['pause'] },
+        { at: '2038-03-14T11:00:00+02:00', kind: 'review' },
+        { at: expect.any(String), kind: 'revoked', mandate: m.id },
+        { at: m.created_at, kind: 'issued', mandate: m.id },
+        { at: expect.any(String), kind: 'created' }
+      ]
+    })
+    expect(json(await call(handler, path + 'worker-session')).payload.present).toBe(false)
+    expect((await call(handler, path + 'session-1', 'POST')).status).toBe(405)
+  })
+
+  it('distinguishes missing statements, optional watchdog data and malformed records', async () => {
+    const { engine } = runtime
+    await engine.init('demo', 'review', '  ')
+    const first = await payloadFor('audit', engine.root)
+    expect(first).toMatchObject({ has_statement: false, incomplete: false, entries: [{ kind: 'created' }] })
+    await engine.importEntity('mandate_revocations', 'md001', { mandate_id: 'md002', revoked_at: new Date().toISOString() })
+    await engine.importEntity('watchdog', 'human-2', { kind: 'request-human', wrote_at: 'invalid' })
+    expect(await payloadFor('audit', engine.root)).toEqual({ ...(first as object), incomplete: true })
+  })
+
   it('projects the graph with facts, intents and claiming assignments', async () => {
     await seed()
     const handler = createViewHandler(resolver())

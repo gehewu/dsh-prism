@@ -11,7 +11,7 @@
 - **事实—意图图**：不可变事实 + 结构推导的意图 + 不可变授权凭证（Mandate），原子写、目录锁、schema 校验，`PrismEngine` 唯一写入口。
 - **事件驱动推进**：无定时器、无固定轮询；事件去重、按 assignment 直投、冷却合并、`agent.followup` 唤醒。
 - **硬授权**：执行前从命令行解析端点逐一比对 Mandate targets，越界即拒绝；范围只可收紧，收紧即暂停。
-- **五视图只读面板**：图谱 / 前沿 / 工兵 / 证据 / 报告，同源只读 `.prism/`，会话页签内 4 秒自动刷新。
+- **七视图只读面板**：默认打开总览，可切换至图谱 / 前沿 / 工兵 / 证据 / 报告 / 审计时间线。同源只读 `.prism/`，页签可见时每 4 秒刷新。
 - **可替换执行后端**：Windows 本机异步执行（进程树管理、游标增量输出）+ 可选 Kali（系统 OpenSSH，失败不伪造）。
 
 ## 安装
@@ -47,7 +47,7 @@ dsh plugin --profile desktop add "D:\path\to\dsh-prism"
 1. 新建任务，预设选 **「Prism 渗透模式」**；
 2. 一句话说明**目标 + 授权 + 范围**，例如：`已获授权测试 CTF 靶机 192.0.2.20，先侦察再定位可利用点。`
 3. 指挥官自动初始化、写待办、派工兵；对话中可随时纠偏 / 暂停；
-4. 会话页签 **「Prism」** 查看五视图。
+4. 打开会话页签 **「Prism」**，从「总览」查看项目和最近的审计记录。
 
 > 授权级别最关键：默认 `strength: read` 仅够侦察；需要利用 / 写入请一开始明确说明。详见 [docs/security.md](docs/security.md)。
 
@@ -66,7 +66,7 @@ graph → domain → engine → { exec, runtime, host, projection }
 | `host/` | 控制面 runtime、`prism_*` 工具、只读视图路由 |
 | `runtime/` | 事件 fast-path、outbox、恢复、受限 watchdog |
 | `projection/` | 只读投影（board/graph/workers/evidence/report）+ 不可信数据净化 |
-| `client/` | 纯 JS 面板（五视图会话页签） |
+| `client/` | 纯 JS 面板（七视图会话页签） |
 
 ## 文档
 
