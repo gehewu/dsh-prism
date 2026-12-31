@@ -222,11 +222,15 @@ describe('native subagent ops use the host contract (regression: spawn threw imm
         return { childId: 'child-1' }
       }
     })
-    const ops = nativeOps(ctx, execStub(dir))
+    const exec = execStub(dir)
+    const ops = nativeOps(ctx, exec)
     const out = await ops.spawn({ preset: 'prism-worker', prompt: 'p', label: 'l', cwd: dir })
     expect(out.sessionId).toBe('child-1')
-    expect(seen[0]).toMatchObject({ provider: 'spawn', delivery: 'parent' })
-    expect(seen[0].request.agentPreset).toBe('prism-worker')
+    // DSH 0.4 flattened SubagentActivationSpec: parent/prompt/agentPreset are top-level.
+    expect(seen[0]).toMatchObject({ provider: 'spawn', delivery: 'parent', agentPreset: 'prism-worker', maxDepth: 1 })
+    expect(seen[0].parent).toBe(exec.agent)
+    expect(seen[0].prompt).toEqual([{ type: 'text', text: 'p' }])
+    expect(seen[0].request).toBeUndefined()
     expect(seen[0].signal).toBeInstanceOf(AbortSignal)
   })
 

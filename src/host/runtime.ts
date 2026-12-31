@@ -524,21 +524,33 @@ export class PrismRuntime {
   }> {
     const assignment = await this.engine.getAssignment(input.assignment_id)
     const classification = classifyCommand(input.command)
-    const action = classification.action === 'unknown' ? 'run' : classification.action
     // Every endpoint the command names is checked against the mandate, not only
     // the ones a caller remembered to declare. Until this existed, `targets` was
     // a declarative list with no effect on what actually ran.
     const targets = targetsInCommand(input.command)
-    const decision = await this.engine.authorize({
-      assignment_id: assignment.id,
-      action,
-      targets,
-      backend: assignment.backend
-    })
-    if (!decision.allowed) throw new Error(`authorization denied: ${decision.reason ?? 'out of scope'}`)
-    const effective = decision
+    // A network client whose destination could not be parsed must fail closed:
+    // treating an empty extraction as "no remote endpoint" lets bare hostnames
+    // and shell-obfuscated URLs bypass the target allowlist.
+    if (classification.requires_endpoint && targets.length === 0) {
+      throw new Error('authorization denied: network command names no recognized endpoint')
+    }
+    // A shell command can contain several classes (download + redirection,
+    // scanner + output file, curl + interpreter). The mandate must cover every
+    // matched class; checking only the primary one would hide the write behind
+    // the fetch. Unknown is never rewritten to a generic run grant.
+    let requiresConfirm = classification.requires_confirm
+    for (const action of classification.matched) {
+      const decision = await this.engine.authorize({
+        assignment_id: assignment.id,
+        action,
+        targets,
+        backend: assignment.backend
+      })
+      if (!decision.allowed) throw new Error(`authorization denied: ${decision.reason ?? 'out of scope'}`)
+      requiresConfirm ||= decision.requiresConfirm
+    }
     let confirmedBy: 'standing' | 'host' | null = null
-    if (classification.requires_confirm || effective.requiresConfirm) {
+    if (requiresConfirm) {
       if (this.preAuthorized) {
         confirmedBy = 'standing'
       } else {

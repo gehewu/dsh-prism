@@ -13,6 +13,15 @@ describe('target extraction from a command line', () => {
     expect(targetsInCommand('curl http://10.0.0.5 && curl http://10.0.0.5/x')).toEqual(['10.0.0.5'])
   })
 
+  it('extracts hosts from non-HTTP schemes and stops at shell control operators', () => {
+    expect(targetsInCommand('curl -s gopher://127.0.0.1:6379/_INFO')).toEqual(['127.0.0.1'])
+    expect(targetsInCommand('curl ftp://files.example.com/archive.bin')).toEqual(['files.example.com'])
+    expect(targetsInCommand('curl http://evil.test|id')).toEqual(['evil.test'])
+    expect(targetsInCommand('curl http://evil.test;id')).toEqual(['evil.test'])
+    expect(targetsInCommand('curl http://evil.test&&id')).toEqual(['evil.test'])
+    expect(targetsInCommand('curl "http://allowed.test/path?x=1&y=2"')).toEqual(['allowed.test'])
+  })
+
   it('returns nothing for a purely local command, so scope is not invented', () => {
     expect(targetsInCommand('whoami')).toEqual([])
     expect(targetsInCommand('echo prism-exec-ok')).toEqual([])
@@ -39,6 +48,19 @@ describe('mandate scope matching', () => {
   it('matches a wildcard domain but not the bare suffix', () => {
     expect(targetInScope('api.example.com', ['*.example.com'])).toBe(true)
     expect(targetInScope('example.com', ['*.example.com'])).toBe(false)
+  })
+
+  it('matches URL-form mandate targets by hostname, as extracted from commands', () => {
+    expect(targetInScope('api.example.com', ['https://api.example.com/'])).toBe(true)
+    expect(targetInScope('API.EXAMPLE.COM', ['https://api.example.com:8443/path'])).toBe(true)
+    expect(targetInScope('https://api.example.com/login', ['api.example.com'])).toBe(true)
+    expect(targetInScope('evil.example.com', ['https://api.example.com/'])).toBe(false)
+    expect(targetInScope('api.example.com.evil.test', ['https://api.example.com/'])).toBe(false)
+    // URL parsing ignores userinfo when selecting the host, so a command aimed at evil.test cannot borrow api.example.com's authority.
+    expect(targetInScope('https://api.example.com@evil.test/', ['api.example.com'])).toBe(false)
+    expect(targetInScope('evil.test', ['https://api.example.com@evil.test/'])).toBe(true)
+    expect(firstOutOfScope(['api.example.com'], ['https://api.example.com/'])).toBeNull()
+    expect(targetInScope('files.example.com', ['ftp://files.example.com/pub/'])).toBe(true)
   })
 
   it('treats loopback as local, never as a remote target', () => {

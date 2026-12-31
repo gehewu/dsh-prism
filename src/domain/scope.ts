@@ -9,12 +9,15 @@
 // It is deliberately conservative in one direction and honest in the other:
 //   - anything it can recognise as an endpoint must match, or the command is
 //     refused before a process starts;
-//   - a command with no recognisable endpoint is allowed through, because a
-//     local `whoami` is not a scope violation. That residual gap is documented
-//     in README §8 rather than papered over.
+//   - recognised network clients with no extractable endpoint are refused by
+//     the runtime (fail closed); endpoint-less local commands such as whoami
+//     remain governed by the action gate instead. The remaining hostname /
+//     DNS-level limits are documented in docs/known-limits.md.
 
 const IPV4 = /(?<![\w.-])((?:\d{1,3}\.){3}\d{1,3})(?:\/(\d{1,2}))?(?![\w.-])/g
-const URL_PATTERN = /\bhttps?:\/\/[^\s'"`<>]+/gi
+// Stop at shell control characters so `http://host|id` is parsed as the URL
+// `http://host`, not handed to WHATWG URL as one invalid authority.
+const URL_PATTERN = /\b[a-z][a-z0-9+.-]*:\/\/[^\s'"`<>|;&()]+/gi
 /** `ssh://user@host:port` and plain `user@host` (host part only). */
 const USER_AT_HOST = /(?:^|\s)[\w.-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})(?=[:/\s]|$)/g
 
@@ -100,19 +103,36 @@ export function targetsInCommand(command: string): string[] {
 }
 
 /**
+ * Reduce one mandate or candidate value to the endpoint form used by the
+ * matcher. Commands are reduced to hostnames by targetsInCommand, so a scope
+ * entry written as a URL must be reduced the same way; otherwise an authorized
+ * `https://host/` entry can never match the extracted `host`.
+ */
+function endpointOf(value: string): string {
+  const raw = String(value ?? '').trim()
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)) {
+    const host = hostOfUrl(raw)
+    if (host !== null) return host
+  }
+  return normalize(raw)
+}
+
+/**
  * Is one endpoint inside the mandate's target list?
  *
- * Accepted forms in the scope: an exact host or IP, an IPv4 CIDR, or a
- * `*.example.com` wildcard. Loopback is always inside: it is this machine, not
- * a remote target, and refusing it would break ordinary local tooling.
+ * Accepted forms in the scope: an exact host or IP, a URL naming that host, an
+ * IPv4 CIDR, or a `*.example.com` wildcard. URLs are compared by hostname,
+ * matching the granularity of targetsInCommand (port and path are not part of
+ * an endpoint). Loopback is always inside: it is this machine, not a remote
+ * target, and refusing it would break ordinary local tooling.
  */
 export function targetInScope(candidate: string, scope: readonly string[]): boolean {
-  const value = normalize(candidate)
+  const value = endpointOf(candidate)
   if (value === '') return false
   if (LOOPBACK.has(value)) return true
   const asIp = ipv4ToInt(value)
   for (const entryRaw of scope) {
-    const entry = normalize(entryRaw)
+    const entry = endpointOf(entryRaw)
     if (entry === value) return true
     if (asIp !== null && entry.includes('/') && ipv4InCidr(value, entry)) return true
     if (entry.startsWith('*.')) {

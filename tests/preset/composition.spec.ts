@@ -47,11 +47,15 @@ describe('P2 preset composition isolation', () => {
     for (const pkg of EXEC_PKGS) expect(cNames, `commander must not mount ${pkg}`).not.toContain(pkg)
   })
 
-  it('worker preset mounts execution rows and the prism worker row', () => {
+  it('worker preset routes execution through prism-worker, not native shells or writers', () => {
     expect(wIds.has('tool-fs')).toBe(true)
     expect(wIds.has('prism-worker')).toBe(true)
-    const hasShell = wIds.has('tool-bash') || wIds.has('tool-pwsh')
-    expect(hasShell, 'worker needs a shell tool').toBe(true)
+    const enabledShells = worker.filter(
+      (r) => r.disabled !== true && (r.id === 'tool-bash' || r.id === 'tool-pwsh')
+    )
+    expect(enabledShells, 'native shells bypass the Mandate execution gate').toHaveLength(0)
+    const fsRow = worker.find((r) => r.id === 'tool-fs')
+    expect(fsRow?.config).toMatchObject({ write: false, edit: false, applyPatch: false })
   })
 
   it('worker preset does not mount ask-user, goal, todo or delegation', () => {

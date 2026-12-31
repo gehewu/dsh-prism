@@ -30,18 +30,24 @@
             name: '@deepseek-ai/dsh-agent-instructions'
             config:
               maxBytes: 65536
+          # Native shells bypass the Mandate gate. All worker commands must go
+          # through prism_run / prism_exec_start, which authorize before start.
           - id: tool-bash
             name: '@deepseek-ai/dsh-tool-bash'
-            disabled: !!js process.platform === 'win32'
+            disabled: true
           - id: tool-pwsh
             name: '@deepseek-ai/dsh-tool-pwsh'
-            disabled: !!js process.platform !== 'win32'
+            disabled: true
           - id: tool-fs
             name: '@deepseek-ai/dsh-tool-fs'
             config:
               # Both of these rows have a required config: activating them bare
               # makes the whole worker composition fail with an invalid-config
               # error, which surfaces as "spawn succeeded, worker never attaches".
+              # Workers get read-only native file tools. Native write/edit would
+              # bypass Mandate actions and let a worker rewrite .prism state.
+              write: false
+              edit: false
               applyPatch: false
           - id: tool-fs-search
             name: '@deepseek-ai/dsh-tool-fs-search'

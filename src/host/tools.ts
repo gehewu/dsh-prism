@@ -247,15 +247,15 @@ export function nativeOps(ctx: AgentContext, exec: any): NativeOps {
     async spawn(request) {
       if (subagents === undefined) throw new Error('subagents service is unavailable in this host')
       if (parent === undefined) throw new Error('prism_spawn requires a calling commander agent')
+      // DSH 0.4+ takes a flat SubagentActivationSpec. Keep this adapter
+      // compatible with the host's startActivation contract.
       const activation = await subagents.startActivation({
         provider: 'spawn',
         label: request.label,
-        request: {
-          parent,
-          prompt: [{ type: 'text', text: request.prompt }],
-          agentPreset: request.preset,
-          maxDepth: 1
-        },
+        parent,
+        prompt: [{ type: 'text', text: request.prompt }],
+        agentPreset: request.preset,
+        maxDepth: 1,
         signal,
         delivery: 'parent'
       })

