@@ -20,6 +20,7 @@ function fakeReact(renders: string[]) {
   }
   return {
     createElement,
+    Fragment: 'Fragment',
     useState: (initial: unknown) => [typeof initial === 'function' ? (initial as () => unknown)() : initial, () => undefined],
     useEffect: () => undefined,
     useRef: (current: unknown) => ({ current }),
@@ -245,10 +246,11 @@ describe('P8 client bundle contract', () => {
 
   it('pairs every status colour with a text label', () => {
     const source = readFileSync(clientPath, 'utf8')
-    // STATE_COLOR is a lookup, and the chip that consumes it always renders the
-    // state name next to the dot — colour is never the only signal.
+    // STATE_COLOR is a lookup, and the chip that consumes it always renders a
+    // localized text label next to the dot — colour is never the only signal.
     expect(source).toContain('function StateChip')
-    expect(source).toMatch(/props\.label \?\? props\.state/)
+    expect(source).toContain('function stateLabel')
+    expect(source).toMatch(/props\.label \?\? stateLabel\(props\.state, props\.t\)/)
   })
 
   it('builds relative view requests so no host origin is hard-coded', () => {
@@ -276,11 +278,21 @@ describe('P8 client bundle contract', () => {
 })
 
 describe('report and evidence centres in the client bundle', () => {
-  function render(tab: string, payload: unknown, counts = {}) {
+  function render(tab: string, payload: unknown, counts = {}, selectedNode: string | null = null) {
+    let nullCalls = 0
     const { components } = applyAndCollect({
       locale: 'en',
       useState(initial) {
-        if (initial === null) return [{ session: 's', tab }, () => undefined]
+        if (initial === null) {
+          nullCalls += 1
+          if (nullCalls === 1) return [{ session: 's', tab }, () => undefined]
+          // GraphView uses null twice: hover first, selected id second.
+          if (selectedNode !== null) {
+            if (tab === 'graph' && nullCalls === 2) return [null, () => undefined]
+            return [selectedNode, () => undefined]
+          }
+          return [null, () => undefined]
+        }
         if (initial?.view) return [{
           ...initial, status: 'ok', payload: initial.view === 'board' ? { present: true, counts } : payload
         }, () => undefined]
@@ -334,5 +346,92 @@ describe('report and evidence centres in the client bundle', () => {
     expect(labels.every(Boolean)).toBe(true)
     expect(labels[0]).not.toBe(labels[1])
     expect(nodes.filter((n) => n.className === 'prism-finding-text').map((n) => n.text)).toEqual(['B', 'A'])
+  })
+
+  it('shows each claimable intent once and explains blocked frontier entries', () => {
+    const ready = {
+      id: 'i003', description: '只读侦察 robots.txt', detail: '只读侦察 robots.txt 与根路径，完整描述不应再被截断',
+      from: ['f001'], to: null, confirm: false, approved: false, claimed_by: null, backend: 'local',
+      state: 'ready', missing_from: [], awaiting_confirmation: false
+    }
+    const blocked = {
+      id: 'i001', description: '旧任务等待前置事实', detail: '旧任务等待前置事实',
+      from: ['f404'], to: null, confirm: true, approved: false, claimed_by: null, backend: 'local',
+      state: 'blocked', missing_from: ['f404'], awaiting_confirmation: true
+    }
+    const nodes = render('frontier', { ready: [ready], available: [ready], running: [], blocked: [blocked], done: [] })
+    const panel = nodes.find((n) => n.role === 'tabpanel')!.text
+    expect(panel.split('i003').length - 1).toBe(1)
+    expect(panel).toContain('Ready to dispatch')
+    expect(panel).not.toContain('AVAILABLE')
+    expect(panel).toContain('只读侦察 robots.txt 与根路径，完整描述不应再被截断')
+    expect(panel).toContain('Prerequisites satisfied: f001')
+    expect(panel).toContain('Missing prerequisites: f404')
+    expect(panel).toContain('Awaiting confirmation')
+  })
+
+  it('opens an assignment graph node into its purpose, reports and executions', () => {
+    const purpose = '派发链路自检：确认 worker 可正常回报'
+    const payload = {
+      nodes: [
+        { id: 'f001', kind: 'fact', label: '自检通过', state: 'fact', title: '自检通过', detail: '重启后 worker 成功回报' },
+        { id: 'i002', kind: 'intent', label: purpose, state: 'done', title: purpose },
+        {
+          id: 'a007', kind: 'assignment', label: 'a007', state: 'ready', title: purpose,
+          backend: 'local', attempts: 1, worker_session: 'sess-worker-007',
+          reports: [{ id: 'r009', kind: 'ready', text: '自检完成', facts: ['f001'], created_at: '2026-01-01T00:00:00Z' }],
+          executions: [{ id: 'x008', status: 'done', command: 'curl --version', exit_code: 0, result: 'exit 0', created_at: '2026-01-01T00:00:00Z' }]
+        }
+      ],
+      edges: [], activity: { reports: 1, executions: 1, evidence: 0 }
+    }
+    const nodes = render('graph', payload, {}, 'a007')
+    const panel = nodes.find((n) => n.role === 'tabpanel')!.text
+    expect(panel).toContain('a007')
+    expect(panel).toContain(purpose)
+    expect(panel).toContain('Completion report')
+    expect(panel).toContain('自检完成')
+    expect(panel).toContain('Reports · 1')
+    expect(panel).toContain('curl --version')
+    expect(panel).toContain('exit 0')
+  })
+
+  it('explains worker assignments and separates no-op cancellations from started workers', () => {
+    const purpose = '只读侦察 robots.txt'
+    const payload = {
+      assignments: [
+        {
+          id: 'a008', intent_id: 'i003', intent_title: purpose, mandate_id: 'md001', status: 'cancelled',
+          backend: 'local', attempts: 1, worker_session: 'sess-worker-008', report_count: 2,
+          reports: [
+            { id: 'r010', kind: 'blocked', text: '授权范围拒绝，未发出请求', created_at: '2026-01-01T00:00:00Z' },
+            { id: 'r011', kind: 'cancelled', text: '等待修复后重试', created_at: '2026-01-01T00:05:00Z' }
+          ],
+          latest_report: { id: 'r011', kind: 'cancelled', text: '等待修复后重试' },
+          execution_count: 1, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:05:00Z'
+        },
+        {
+          id: 'a001', intent_id: 'i001', intent_title: '向靶场根路径发起只读 HTTP 请求', mandate_id: 'md001', status: 'cancelled',
+          backend: 'local', attempts: 0, worker_session: null, report_count: 1,
+          reports: [{ id: 'r001', kind: 'cancelled', text: '工兵宿主启动异常，释放意图', created_at: '2026-01-01T00:00:00Z' }],
+          latest_report: { id: 'r001', kind: 'cancelled', text: '工兵宿主启动异常，释放意图' },
+          execution_count: 0, created_at: '2026-01-01T00:00:00Z'
+        }
+      ],
+      executions: [{ id: 'x001', assignment_id: 'a008', status: 'failed', command: 'curl old-command', exit_code: 3, result: 'exit 3' }],
+      counts: { total: 2, started: 1, active: 0, cancelled_unstarted: 1 }
+    }
+    const nodes = render('workers', payload, {}, 'a008')
+    const panel = nodes.find((n) => n.role === 'tabpanel')!.text
+    expect(panel).toContain('Total assignments: 2')
+    expect(panel).toContain('Actually started: 1')
+    expect(panel).toContain('Assignments that started a worker')
+    expect(panel).toContain('Assignments with no worker started')
+    expect(panel).toContain(purpose)
+    expect(panel).toContain('Latest report · Cancellation report:等待修复后重试')
+    expect(panel).toContain('授权范围拒绝，未发出请求')
+    expect(panel).toContain('curl old-command')
+    expect(panel).toContain('exit 3')
+    expect(panel.indexOf('a008')).toBeLessThan(panel.indexOf('a001'))
   })
 })

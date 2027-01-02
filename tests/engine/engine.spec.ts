@@ -103,6 +103,28 @@ describe('PrismEngine: domain writers + integrity', () => {
     expect((await reopened.getAssignment(a.id)).status).toBe('interrupted')
   })
 
+  it('keeps a ready assignment terminal across recovery and repairs an older interrupted record with a terminal report', async () => {
+    const { intent, mandate } = await seedIntentAndMandate()
+    const ready = await engine.createAssignment({ intent_id: intent.id, mandate_id: mandate.id, backend: 'local' })
+    await engine.setAssignmentStatus(ready.id, 'running')
+    await engine.addReport({ assignment_id: ready.id, kind: 'ready', text: 'finished', facts: [] })
+    await engine.setAssignmentStatus(ready.id, 'ready')
+
+    const intent2 = await engine.store.addIntent({ description: 'second worker' })
+    const legacy = await engine.createAssignment({ intent_id: intent2.id, mandate_id: mandate.id, backend: 'local' })
+    await engine.setAssignmentStatus(legacy.id, 'running')
+    await engine.addReport({ assignment_id: legacy.id, kind: 'ready', text: 'finished before restart', facts: [] })
+    // Simulate the old recovery bug: a completed assignment was already marked interrupted.
+    await engine.setAssignmentStatus(legacy.id, 'interrupted')
+
+    const reopened = new PrismEngine(root)
+    const interrupted = await reopened.recoverAssignments()
+    expect(interrupted).not.toContain(ready.id)
+    expect(interrupted).not.toContain(legacy.id)
+    expect((await reopened.getAssignment(ready.id)).status).toBe('ready')
+    expect((await reopened.getAssignment(legacy.id)).status).toBe('ready')
+  })
+
   it('saves evidence content verbatim under .prism/evidence with its sha256, unredacted', async () => {
     const content = 'api_key=AKIA-not-real-but-shaped\npassword=hunter2\n'
     const evidence = await engine.addEvidence({ title: 'leaked config', summary: 'env file', content })

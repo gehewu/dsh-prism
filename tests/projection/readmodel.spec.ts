@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PrismRuntime, rootFor, type NativeOps } from '../../src/host/runtime'
-import { buildGraph } from '../../src/projection/readmodel'
+import { buildGraph, buildWorkers } from '../../src/projection/readmodel'
 
 let dir: string
 let runtime: PrismRuntime
@@ -77,6 +77,23 @@ describe('graph view stays a clean DAG and reports live activity (BUG-002/004)',
     for (const worker of workers) expect(worker.label).toMatch(/^a\d{3,}$/)
   })
 
+  it('gives assignment nodes a human purpose and their latest activity', async () => {
+    await seed()
+    const graph = await buildGraph(runtime.engine)
+    const worker = graph.nodes.find((n) => n.kind === 'assignment')!
+    expect(worker.id).toBe('a001')
+    expect(worker.title).toBe('enumerate the target')
+    expect(worker.backend).toBe('local')
+    expect(worker.attempts).toBe(1)
+    expect(worker.worker_session).toBe('sess-graph-worker')
+    expect(worker.created_at).toBeTruthy()
+    expect(worker.reports).toHaveLength(1)
+    expect(worker.reports?.[0]).toMatchObject({ kind: 'progress', text: 'halfway through enumeration' })
+    expect(worker.executions).toEqual([])
+    const intent = graph.nodes.find((n) => n.id === worker.intent_id)!
+    expect(intent.title).toBe('enumerate the target')
+  })
+
   it('keeps the original fact/intent/assignment nodes and counts', async () => {
     await seed()
     const graph = await buildGraph(runtime.engine)
@@ -84,6 +101,53 @@ describe('graph view stays a clean DAG and reports live activity (BUG-002/004)',
     expect(graph.counts.intent).toBeGreaterThan(0)
     expect(graph.counts.assignment).toBeGreaterThan(0)
     expect(graph.edges.some((e) => e.kind === 'claim')).toBe(true)
+  })
+})
+
+describe('human-readable workers and frontier projections', () => {
+  it('buildWorkers joins purpose, latest report, executions and honest worker counts', async () => {
+    await seed()
+    const existing = (await runtime.engine.listAssignments())[0]!
+    const execution = await runtime.engine.createExecution({
+      assignment_id: existing.id, job_ref: 'job-1', command: 'curl http://10.0.0.9/', side_effect: 'read'
+    })
+    await runtime.engine.updateExecution(execution.id, { status: 'done', result: 'exit 0' })
+    const workers = await buildWorkers(runtime.engine)
+    expect(workers.counts).toMatchObject({ total: 1, started: 1, active: 1, cancelled_unstarted: 0 })
+    const assignment = workers.assignments[0]!
+    expect(assignment.intent_title).toBe('enumerate the target')
+    expect(assignment.report_count).toBe(1)
+    expect(assignment.latest_report).toMatchObject({ kind: 'progress', text: 'halfway through enumeration' })
+    expect(assignment.reports[0]?.created_at).toBeTruthy()
+    expect(assignment.created_at).toBeTruthy()
+    expect(assignment.execution_count).toBe(1)
+    expect(workers.executions[0]).toMatchObject({
+      id: execution.id, assignment_id: existing.id, status: 'done', exit_code: 0, command: 'curl http://10.0.0.9/'
+    })
+  })
+
+  it('explains ready, blocked and confirmed frontier intents without guessing', async () => {
+    await runtime.init('acme', 'explain frontier', 'SOE-8')
+    await runtime.reason([
+      { description: 'ready when the goal exists', from: ['goal'] },
+      { description: 'needs confirmation', from: ['goal'], confirm: true }
+    ])
+    // A frontier can contain legacy/imported intents whose declared dependency
+    // vanished; seed that structural state directly to exercise the explanation.
+    await runtime.engine.store.addIntent({ description: 'needs a missing fact', from: ['f999'] })
+    const board = await runtime.board()
+    const ready = board.frontier.ready.find((i) => i.description === 'ready when the goal exists')!
+    expect(ready.state).toBe('ready')
+    expect(ready.missing_from).toEqual([])
+    expect(ready.awaiting_confirmation).toBe(false)
+    expect(ready.detail).toBe('ready when the goal exists')
+    const missing = board.frontier.blocked.find((i) => i.description === 'needs a missing fact')!
+    expect(missing.state).toBe('blocked')
+    expect(missing.missing_from).toEqual(['f999'])
+    expect(missing.awaiting_confirmation).toBe(false)
+    const confirm = board.frontier.blocked.find((i) => i.description === 'needs confirmation')!
+    expect(confirm.state).toBe('blocked')
+    expect(confirm.awaiting_confirmation).toBe(true)
   })
 })
 

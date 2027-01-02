@@ -2,8 +2,9 @@
 // and the five Remote views all read these shapes; nothing here writes state.
 import { existsPath } from '../graph/lock.js'
 import { classify } from '../graph/frontier.js'
-import { EvidenceSchema } from '../graph/types.js'
+import { EvidenceSchema, type Intent } from '../graph/types.js'
 import type { PrismEngine } from '../engine/engine.js'
+import type { Assignment, ExecutionRecord, Report } from '../domain/index.js'
 import { oneLine } from './untrusted.js'
 
 export interface FactView {
@@ -16,24 +17,64 @@ export interface FactView {
 
 export interface IntentView {
   id: string
+  /** Compact one-line description kept for existing board consumers. */
   description: string
+  /** Full description for hover/detail views; the compact field may be clipped. */
+  detail: string
   from: string[]
   to: string | null
   confirm: boolean
   approved: boolean
   claimed_by: string | null
   backend: string
+  /** Frontier state derived from structure: ready | running | blocked | done. */
+  state: string
+  /** Prerequisite fact ids that do not exist yet. */
+  missing_from: string[]
+  /** True when the intent requires confirmation that has not been granted. */
+  awaiting_confirmation: boolean
+  stop_condition: string | null
+  created_at: string
+  updated_at: string | null
+}
+
+export interface ReportDigest {
+  id: string
+  kind: string
+  text: string
+  facts: string[]
+  created_at: string
+}
+
+export interface ExecutionDigest {
+  id: string
+  assignment_id: string
+  status: string
+  command: string
+  exit_code: number | null
+  result: string | null
+  created_at: string
+  updated_at: string | null
 }
 
 export interface AssignmentView {
   id: string
   intent_id: string
+  /** Human-readable purpose of the assignment (the intent description). */
+  intent_title: string
   mandate_id: string
   status: string
   backend: string
   attempts: number
   worker_session: string | null
   resume_of: string | null
+  created_at: string
+  updated_at: string | null
+  report_count: number
+  /** Most recent worker reports (up to five), newest last. */
+  reports: ReportDigest[]
+  latest_report: ReportDigest | null
+  execution_count: number
 }
 
 export interface ReportView {
@@ -42,6 +83,7 @@ export interface ReportView {
   kind: string
   text: string
   facts: string[]
+  created_at?: string
 }
 
 export interface BoardView {
@@ -70,6 +112,8 @@ export interface BoardView {
     facts: number
     intents: number
     assignments: number
+    /** Assignments that actually acquired a worker session (not no-op retries). */
+    started_workers: number
     active: number
     reports: number
     findings: number
@@ -79,6 +123,101 @@ export interface BoardView {
 }
 
 const emptyFrontier = () => ({ ready: [], available: [], running: [], blocked: [], done: [] })
+
+/** Exit code is persisted in the human-readable result field ("exit 0"). */
+function exitCodeOf(result: string | null): number | null {
+  const match = /^exit\s+(-?\d+)$/.exec((result ?? '').trim())
+  return match === null ? null : Number(match[1])
+}
+
+function reportDigest(report: Report): ReportDigest {
+  return {
+    id: report.id,
+    kind: report.kind,
+    text: oneLine(report.text, 4000),
+    facts: report.facts,
+    created_at: report.created_at
+  }
+}
+
+/**
+ * Turn an intent into a human-explainable frontier entry. The state is derived
+ * from the same structural rules as graph/frontier.classify(); nothing is read
+ * from a presentation-only status field.
+ */
+function intentView(intent: Intent, factIds: ReadonlySet<string>): IntentView {
+  const missing = intent.from.filter((id) => !factIds.has(id))
+  const awaiting = intent.confirm && !intent.approved
+  const state =
+    intent.to !== null
+      ? 'done'
+      : intent.claimed_by !== null
+        ? 'running'
+        : missing.length === 0 && !awaiting
+          ? 'ready'
+          : 'blocked'
+  return {
+    id: intent.id,
+    description: oneLine(intent.description, 240),
+    detail: oneLine(intent.description, 4000),
+    from: intent.from,
+    to: intent.to,
+    confirm: intent.confirm,
+    approved: intent.approved,
+    claimed_by: intent.claimed_by,
+    backend: intent.backend,
+    state,
+    missing_from: missing,
+    awaiting_confirmation: awaiting,
+    stop_condition: intent.stop_condition ?? null,
+    created_at: intent.created_at,
+    updated_at: intent.updated_at ?? null
+  }
+}
+
+/** Enrich assignments with the purpose and latest activity a human needs. */
+function assignmentViews(
+  assignments: readonly Assignment[],
+  intents: readonly Intent[],
+  reports: readonly Report[],
+  executions: readonly ExecutionRecord[]
+): AssignmentView[] {
+  const intentTitle = new Map(intents.map((intent) => [intent.id, oneLine(intent.description, 4000)]))
+  const reportsByAssignment = new Map<string, Report[]>()
+  for (const report of reports) {
+    const list = reportsByAssignment.get(report.assignment_id) ?? []
+    list.push(report)
+    reportsByAssignment.set(report.assignment_id, list)
+  }
+  const executionCount = new Map<string, number>()
+  for (const execution of executions) {
+    executionCount.set(execution.assignment_id, (executionCount.get(execution.assignment_id) ?? 0) + 1)
+  }
+  return assignments.map((assignment) => {
+    const allReports = (reportsByAssignment.get(assignment.id) ?? [])
+      .slice()
+      .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id))
+    // Five recent reports are enough for the drawer; the total stays visible.
+    const digests = allReports.slice(-5).map(reportDigest)
+    return {
+      id: assignment.id,
+      intent_id: assignment.intent_id,
+      intent_title: intentTitle.get(assignment.intent_id) ?? assignment.intent_id,
+      mandate_id: assignment.mandate_id,
+      status: assignment.status,
+      backend: assignment.backend,
+      attempts: assignment.attempts,
+      worker_session: assignment.worker_session,
+      resume_of: assignment.resume_of,
+      created_at: assignment.created_at,
+      updated_at: assignment.updated_at ?? null,
+      report_count: allReports.length,
+      reports: digests,
+      latest_report: digests.length === 0 ? null : digests[digests.length - 1] ?? null,
+      execution_count: executionCount.get(assignment.id) ?? 0
+    }
+  })
+}
 
 /** Board projection: what the commander reads at the top of every turn. */
 export async function buildBoard(engine: PrismEngine, recovered: string[] = []): Promise<BoardView> {
@@ -97,28 +236,19 @@ export async function buildBoard(engine: PrismEngine, recovered: string[] = []):
       pending_effects: 0,
       unknown_effects: 0,
       recovered,
-      counts: { facts: 0, intents: 0, assignments: 0, active: 0, reports: 0, findings: 0, executions: 0, evidence: 0 }
+      counts: { facts: 0, intents: 0, assignments: 0, started_workers: 0, active: 0, reports: 0, findings: 0, executions: 0, evidence: 0 }
     }
   }
   const project = await engine.store.loadProject()
   const intents = await engine.store.listIntents()
   const facts = await engine.store.listFacts()
   const frontier = classify(intents, facts)
-  const byId = new Map(intents.map((i) => [i.id, i]))
+  const factIds = new Set(facts.map((f) => f.id))
+  const views = new Map(intents.map((intent) => [intent.id, intentView(intent, factIds)]))
   const toView = (list: { id: string }[]): IntentView[] =>
     list
-      .map((entry) => byId.get(entry.id))
-      .filter((i): i is NonNullable<typeof i> => i !== undefined)
-      .map((i) => ({
-        id: i.id,
-        description: oneLine(i.description, 240),
-        from: i.from,
-        to: i.to,
-        confirm: i.confirm,
-        approved: i.approved,
-        claimed_by: i.claimed_by,
-        backend: i.backend
-      }))
+      .map((entry) => views.get(entry.id))
+      .filter((view): view is IntentView => view !== undefined)
   const [assignments, reports, effects, executions, evidence, findings] = await Promise.all([
     engine.listAssignments(),
     engine.listReports(),
@@ -140,16 +270,7 @@ export async function buildBoard(engine: PrismEngine, recovered: string[] = []):
       blocked: toView(frontier.blocked),
       done: toView(frontier.done)
     },
-    assignments: assignments.map((a) => ({
-      id: a.id,
-      intent_id: a.intent_id,
-      mandate_id: a.mandate_id,
-      status: a.status,
-      backend: a.backend,
-      attempts: a.attempts,
-      worker_session: a.worker_session,
-      resume_of: a.resume_of
-    })),
+    assignments: assignmentViews(assignments, intents, reports, executions),
     facts: facts
       .filter((f) => f.id !== 'goal')
       .map((f) => ({
@@ -164,7 +285,8 @@ export async function buildBoard(engine: PrismEngine, recovered: string[] = []):
       assignment_id: r.assignment_id,
       kind: r.kind,
       text: oneLine(r.text, 600),
-      facts: r.facts
+      facts: r.facts,
+      created_at: r.created_at
     })),
     pending_effects: effects.filter((e) => e.status === 'pending').length,
     unknown_effects: effects.filter((e) => e.status === 'unknown').length,
@@ -173,6 +295,7 @@ export async function buildBoard(engine: PrismEngine, recovered: string[] = []):
       facts: facts.filter((f) => f.id !== 'goal').length,
       intents: intents.length,
       assignments: assignments.length,
+      started_workers: assignments.filter((a) => a.worker_session !== null || a.attempts > 0).length,
       active: assignments.filter((a) => ['running', 'spawned', 'waiting'].includes(a.status)).length,
       reports: reports.length,
       findings: findings.length,
@@ -184,39 +307,44 @@ export async function buildBoard(engine: PrismEngine, recovered: string[] = []):
 
 export interface WorkersView {
   assignments: AssignmentView[]
-  executions: {
-    id: string
-    assignment_id: string
-    status: string
-    output_cursor: number
-    job_ref: string | null
-    command: string
-  }[]
+  executions: ExecutionDigest[]
+  counts: {
+    total: number
+    started: number
+    active: number
+    cancelled_unstarted: number
+  }
 }
 
-/** Workers view: assignment history plus live execution handles. */
+/** Workers view: human-readable assignment history plus execution handles. */
 export async function buildWorkers(engine: PrismEngine): Promise<WorkersView> {
-  if (!(await existsPath(engine.root))) return { assignments: [], executions: [] }
-  const [assignments, executions] = await Promise.all([engine.listAssignments(), engine.listExecutions()])
+  const emptyCounts = { total: 0, started: 0, active: 0, cancelled_unstarted: 0 }
+  if (!(await existsPath(engine.root))) return { assignments: [], executions: [], counts: emptyCounts }
+  const [assignments, executions, reports, intents] = await Promise.all([
+    engine.listAssignments(),
+    engine.listExecutions(),
+    engine.listReports(),
+    engine.store.listIntents()
+  ])
+  const views = assignmentViews(assignments, intents, reports, executions)
+  const started = assignments.filter((a) => a.worker_session !== null || a.attempts > 0).length
+  const active = assignments.filter((a) => ['running', 'spawned', 'waiting'].includes(a.status)).length
+  const cancelledUnstarted = assignments.filter(
+    (a) => a.status === 'cancelled' && a.worker_session === null && a.attempts === 0
+  ).length
   return {
-    assignments: assignments.map((a) => ({
-      id: a.id,
-      intent_id: a.intent_id,
-      mandate_id: a.mandate_id,
-      status: a.status,
-      backend: a.backend,
-      attempts: a.attempts,
-      worker_session: a.worker_session,
-      resume_of: a.resume_of
+    assignments: views,
+    executions: executions.map((execution) => ({
+      id: execution.id,
+      assignment_id: execution.assignment_id,
+      status: execution.status,
+      command: oneLine(execution.command, 4000),
+      exit_code: exitCodeOf(execution.result),
+      result: execution.result,
+      created_at: execution.created_at,
+      updated_at: execution.updated_at ?? null
     })),
-    executions: executions.map((x) => ({
-      id: x.id,
-      assignment_id: x.assignment_id,
-      status: x.status,
-      output_cursor: x.output_cursor,
-      job_ref: x.job_ref,
-      command: oneLine(x.command ?? '', 160)
-    }))
+    counts: { total: assignments.length, started, active, cancelled_unstarted: cancelledUnstarted }
   }
 }
 
@@ -333,9 +461,24 @@ export type GraphNodeKind = 'fact' | 'intent' | 'assignment'
 export interface GraphNode {
   id: string
   kind: GraphNodeKind
+  /** Compact label for the node box; assignment nodes keep their own aNNN id. */
   label: string
   /** Derived frontier state for intents, assignment status otherwise. */
   state: string
+  /** Unabridged human-facing heading for hover and the selected-node drawer. */
+  title?: string
+  /** Supporting text (fact summary or intent details). */
+  detail?: string
+  // Assignment-only metadata: enough to explain what the dispatch was for.
+  intent_id?: string
+  backend?: string
+  attempts?: number
+  worker_session?: string | null
+  resume_of?: string | null
+  created_at?: string
+  updated_at?: string | null
+  reports?: ReportDigest[]
+  executions?: ExecutionDigest[]
 }
 
 export interface GraphEdge {
@@ -384,23 +527,72 @@ export async function buildGraph(engine: PrismEngine): Promise<GraphView> {
 
   const nodes: GraphNode[] = []
   const edges: GraphEdge[] = []
+  const intentById = new Map(intents.map((intent) => [intent.id, intent]))
+  const reportsByAssignment = new Map<string, ReportDigest[]>()
+  for (const report of reports) {
+    const list = reportsByAssignment.get(report.assignment_id) ?? []
+    list.push(reportDigest(report))
+    reportsByAssignment.set(report.assignment_id, list)
+  }
+  const executionsByAssignment = new Map<string, ExecutionDigest[]>()
+  for (const execution of executions) {
+    const list = executionsByAssignment.get(execution.assignment_id) ?? []
+    list.push({
+      id: execution.id,
+      assignment_id: execution.assignment_id,
+      status: execution.status,
+      command: oneLine(execution.command, 4000),
+      exit_code: exitCodeOf(execution.result),
+      result: execution.result,
+      created_at: execution.created_at,
+      updated_at: execution.updated_at ?? null
+    })
+    executionsByAssignment.set(execution.assignment_id, list)
+  }
   for (const fact of facts) {
-    nodes.push({ id: fact.id, kind: 'fact', label: oneLine(fact.title, 120), state: 'fact' })
+    nodes.push({
+      id: fact.id,
+      kind: 'fact',
+      label: oneLine(fact.title, 120),
+      state: 'fact',
+      title: fact.title,
+      detail: oneLine(fact.summary, 4000)
+    })
   }
   for (const intent of intents) {
     nodes.push({
       id: intent.id,
       kind: 'intent',
       label: oneLine(intent.description, 120),
-      state: stateOf.get(intent.id) ?? 'unknown'
+      state: stateOf.get(intent.id) ?? 'unknown',
+      title: oneLine(intent.description, 4000)
     })
     for (const from of intent.from) edges.push({ from, to: intent.id, kind: 'from' })
     if (intent.to !== null) edges.push({ from: intent.id, to: intent.to, kind: 'result' })
   }
   for (const assignment of assignments) {
-    // Label the worker node by its own id (a001…), not the shared intent id, so
-    // four assignments of one intent do not look like a single node (BUG-004).
-    nodes.push({ id: assignment.id, kind: 'assignment', label: assignment.id, state: assignment.status })
+    // Keep label as the assignment's own id (a001…): four dispatches of one
+    // intent must remain distinct nodes (BUG-004). The human purpose lives in
+    // title/metadata so the graph no longer looks like an unexplained id list.
+    const intent = intentById.get(assignment.intent_id)
+    const assignmentReports = (reportsByAssignment.get(assignment.id) ?? []).slice(-5)
+    const assignmentExecutions = (executionsByAssignment.get(assignment.id) ?? []).slice(-5)
+    nodes.push({
+      id: assignment.id,
+      kind: 'assignment',
+      label: assignment.id,
+      state: assignment.status,
+      title: oneLine(intent?.description ?? assignment.intent_id, 4000),
+      intent_id: assignment.intent_id,
+      backend: assignment.backend,
+      attempts: assignment.attempts,
+      worker_session: assignment.worker_session,
+      resume_of: assignment.resume_of,
+      created_at: assignment.created_at,
+      updated_at: assignment.updated_at ?? null,
+      reports: assignmentReports,
+      executions: assignmentExecutions
+    })
     edges.push({ from: assignment.intent_id, to: assignment.id, kind: 'claim' })
   }
 

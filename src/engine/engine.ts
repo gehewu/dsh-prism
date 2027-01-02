@@ -326,17 +326,35 @@ export class PrismEngine {
    * would claim a verdict the engine did not observe).
    */
   async recoverAssignments(): Promise<string[]> {
-    const assignments = await this.listAssignments()
+    const [assignments, reports] = await Promise.all([this.listAssignments(), this.listReports()])
+    // A durable terminal worker report is stronger evidence than the status
+    // mirror on the assignment. In particular a `ready` report used to be
+    // rewritten to `interrupted` on every restart, and an older interrupted
+    // record with a completed report stayed misleading forever. Repair those
+    // records from the report log; only genuinely stranded work is interrupted.
+    const reportedTerminal = new Map<string, AssignmentStatus>()
+    for (const report of reports) {
+      if (report.kind === 'ready' || report.kind === 'failed' || report.kind === 'cancelled') {
+        reportedTerminal.set(report.assignment_id, report.kind)
+      }
+    }
+    const terminalStatus = (status: AssignmentStatus): boolean =>
+      status === 'ready' || status === 'done' || status === 'failed' || status === 'cancelled'
     const interrupted: string[] = []
     for (const a of assignments) {
-      if (!ACTIVE_ASSIGNMENT_STATUSES.includes(a.status)) continue
+      if (terminalStatus(a.status)) continue
+      if (!ACTIVE_ASSIGNMENT_STATUSES.includes(a.status) && a.status !== 'interrupted') continue
+      const reported = reportedTerminal.get(a.id)
+      const nextStatus: AssignmentStatus = reported ?? 'interrupted'
+      if (reported === undefined && a.status === 'interrupted') continue
+      if (a.status === nextStatus) continue
       const next = AssignmentSchema.parse({
         ...a,
-        status: 'interrupted',
+        status: nextStatus,
         updated_at: nowIso()
       })
       await this.store.writeEntity(ENTITY_DIRS.assignments, a.id, next)
-      interrupted.push(a.id)
+      if (reported === undefined) interrupted.push(a.id)
     }
     return interrupted
   }

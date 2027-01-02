@@ -98,7 +98,30 @@ window.__ModuleLoader__.load({
         ctfImpact: '收获与影响',
         ctfRemediation: '防御建议',
         noFindings: '暂无结构化发现',
-        sha256: 'SHA-256'
+        sha256: 'SHA-256',
+        states: {
+          fact: '事实', ready: '就绪', available: '可派发', running: '运行中', spawned: '已派工',
+          waiting: '等待回报', blocked: '受阻', failed: '失败', done: '已完成', interrupted: '已中断',
+          paused: '已暂停', cancelled: '已取消', stopped: '已停止', unknown: '未知', progress: '进行中'
+        },
+        reportKinds: {
+          progress: '进度回报', waiting: '等待回报', ready: '完成回报', blocked: '阻塞回报',
+          failed: '失败回报', cancelled: '取消回报'
+        },
+        frontierGroups: { ready: '可派发', running: '运行中', blocked: '受阻', done: '已完成' },
+        status: '状态', purpose: '派单目的', details: '详情',
+        dependencies: '前置事实', missingFacts: '缺少前置事实', awaitingConfirm: '等待确认',
+        confirmed: '已确认', noDependencies: '无前置依赖', prerequisitesReady: '前置已满足',
+        resultFact: '结果事实', claimedBy: '认领派单', unassigned: '尚未认领', backendLabel: '后端',
+        confirmation: '确认要求', needsConfirmation: '需要确认', confirmationNotRequired: '无需确认',
+        activeAssignments: '运行中的工兵', startedAssignments: '已启动过的工兵',
+        unstartedAssignments: '未启动工兵的派单', startedWorkerCount: '实际启动过工兵的派单数',
+        noActiveAssignments: '当前没有运行中的工兵', latestReport: '最近回报', noReports: '尚无回报',
+        noExecutions: '尚无执行记录', reportsShort: '回报', executionsShort: '执行',
+        workerSession: '工兵会话', createdAt: '创建', updatedAt: '更新', reportHistory: '回报记录',
+        executionHistory: '执行记录', olderReports: '条更早回报未在此展开', reportCount: '回报总数',
+        expand: '展开', collapse: '收起', totalAssignments: '派单总数', startedWorkers: '实际启动',
+        cancelledUnstarted: '取消且未启动'
       },
       en: {
         tab: 'Prism',
@@ -172,7 +195,30 @@ window.__ModuleLoader__.load({
         ctfImpact: 'Takeaways and impact',
         ctfRemediation: 'Defense advice',
         noFindings: 'No structured findings yet',
-        sha256: 'SHA-256'
+        sha256: 'SHA-256',
+        states: {
+          fact: 'Fact', ready: 'Ready', available: 'Dispatchable', running: 'Running', spawned: 'Spawned',
+          waiting: 'Waiting', blocked: 'Blocked', failed: 'Failed', done: 'Done', interrupted: 'Interrupted',
+          paused: 'Paused', cancelled: 'Cancelled', stopped: 'Stopped', unknown: 'Unknown', progress: 'In progress'
+        },
+        reportKinds: {
+          progress: 'Progress report', waiting: 'Waiting report', ready: 'Completion report', blocked: 'Blocked report',
+          failed: 'Failure report', cancelled: 'Cancellation report'
+        },
+        frontierGroups: { ready: 'Ready to dispatch', running: 'Running', blocked: 'Blocked', done: 'Done' },
+        status: 'Status', purpose: 'Assignment purpose', details: 'Details',
+        dependencies: 'Prerequisite facts', missingFacts: 'Missing prerequisites', awaitingConfirm: 'Awaiting confirmation',
+        confirmed: 'Confirmed', noDependencies: 'No prerequisites', prerequisitesReady: 'Prerequisites satisfied',
+        resultFact: 'Result fact', claimedBy: 'Claimed by', unassigned: 'Unclaimed', backendLabel: 'Backend',
+        confirmation: 'Confirmation', needsConfirmation: 'Confirmation required', confirmationNotRequired: 'Not required',
+        activeAssignments: 'Running workers', startedAssignments: 'Assignments that started a worker',
+        unstartedAssignments: 'Assignments with no worker started', startedWorkerCount: 'Assignments that actually started a worker',
+        noActiveAssignments: 'No worker is running', latestReport: 'Latest report', noReports: 'No reports yet',
+        noExecutions: 'No executions recorded', reportsShort: 'reports', executionsShort: 'executions',
+        workerSession: 'Worker session', createdAt: 'Created', updatedAt: 'Updated', reportHistory: 'Reports',
+        executionHistory: 'Executions', olderReports: 'older reports not expanded here', reportCount: 'Total reports',
+        expand: 'Expand', collapse: 'Collapse', totalAssignments: 'Total assignments', startedWorkers: 'Actually started',
+        cancelledUnstarted: 'Cancelled before start'
       }
     }
 
@@ -360,6 +406,34 @@ window.__ModuleLoader__.load({
 }
 .prism-detail-head { display: flex; align-items: center; gap: 8px; font-size: 12px; }
 .prism-detail-body { margin-top: 4px; font-size: 12px; color: var(--p-muted); overflow-wrap: anywhere; }
+.prism-detail-title { margin-top: 6px; font-size: 13px; font-weight: 600; color: var(--p-fg); overflow-wrap: anywhere; }
+.prism-detail-kv { margin: 6px 0 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 12px; font-size: 12px; }
+.prism-detail-kv dt { color: var(--p-faint); }
+.prism-detail-kv dd { margin: 0; color: var(--p-muted); overflow-wrap: anywhere; }
+.prism-detail-section { margin-top: 9px; padding-top: 7px; border-top: 1px solid var(--p-line-soft); }
+.prism-detail-section-title { font-size: 10.5px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--p-faint); margin-bottom: 4px; }
+.prism-detail-item { padding: 5px 0; }
+.prism-detail-item + .prism-detail-item { border-top: 1px dashed var(--p-line-soft); }
+.prism-detail-item-head { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.prism-detail-text { margin-top: 3px; font-size: 12px; color: var(--p-fg); opacity: 0.86; overflow-wrap: anywhere; white-space: pre-wrap; }
+.prism-detail-empty { font-size: 12px; color: var(--p-faint); }
+.prism-row-clickable { cursor: pointer; }
+.prism-row-clickable:focus-visible { outline: 2px solid var(--p-accent); outline-offset: -2px; }
+.prism-row-head { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; font-size: 12.5px; }
+.prism-row-purpose { font-weight: 580; overflow-wrap: anywhere; }
+.prism-row-title-full { display: block; overflow: visible; -webkit-line-clamp: unset; white-space: normal; }
+.prism-row-report { margin-top: 4px; font-size: 12px; color: var(--p-fg); opacity: 0.86; overflow-wrap: anywhere; }
+.prism-row-report-label { color: var(--p-faint); margin-right: 4px; }
+.prism-row-note { margin-top: 3px; font-size: 11.5px; color: var(--p-faint); overflow-wrap: anywhere; }
+.prism-inline-detail { margin: 2px 0 4px; border: 1px solid var(--p-line-soft); border-left: 3px solid var(--p-accent); border-radius: 8px; padding: 8px 11px; background: var(--p-surface); }
+.prism-chevron { margin-left: auto; color: var(--p-faint); font-size: 11px; flex: 0 0 auto; }
+.prism-collapse { margin-top: 12px; border: 1px solid var(--p-line-soft); border-radius: var(--dsw-radius-md, 12px); background: var(--dsw-alias-settings-card-fill, var(--p-surface)); overflow: hidden; }
+.prism-collapse > summary { cursor: pointer; padding: 9px 12px; font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--p-faint); user-select: none; }
+.prism-collapse > summary:hover { background: var(--p-surface-2); }
+.prism-collapse > summary:focus-visible { outline: 2px solid var(--p-accent); outline-offset: -2px; }
+.prism-collapse-count { margin-left: 6px; font-variant-numeric: tabular-nums; }
+.prism-collapse-body { border-top: 1px solid var(--p-line-soft); }
+.prism-stat-line { display: flex; gap: 12px; flex-wrap: wrap; margin: 0 0 8px; font-size: 11.5px; color: var(--p-faint); }
 .prism-bar { height: 6px; border-radius: 999px; background: var(--p-surface-2); overflow: hidden; margin-top: 5px; }
 .prism-bar-fill { height: 100%; border-radius: 999px; }
 .prism-absent {
@@ -561,8 +635,67 @@ window.__ModuleLoader__.load({
       )
     }
 
+    function stateLabel(state, t) {
+      return (t && t.states && t.states[state]) || String(state)
+    }
+
+    function reportKindLabel(kind, t) {
+      return (t && t.reportKinds && t.reportKinds[kind]) || stateLabel(kind, t)
+    }
+
     function StateChip(props) {
-      return h(Chip, { color: stateColor(props.state) }, props.label ?? props.state)
+      const label = props.label ?? stateLabel(props.state, props.t)
+      return h(Chip, { color: stateColor(props.state) }, label)
+    }
+
+    function formatTime(value) {
+      if (value === null || value === undefined || value === '') return ''
+      const date = new Date(value)
+      return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString()
+    }
+
+    function DetailRow(props) {
+      return [
+        h('dt', { key: 'dt' }, props.label),
+        h('dd', { key: 'dd', ...(props.mono ? { className: 'prism-mono' } : {}) }, props.children)
+      ]
+    }
+
+    function ReportDigestItem(props) {
+      const report = props.report
+      const t = props.t
+      return h(
+        'div',
+        { className: 'prism-detail-item' },
+        h(
+          'div',
+          { className: 'prism-detail-item-head' },
+          h(StateChip, { state: report.kind, label: reportKindLabel(report.kind, t), t }),
+          h('span', { className: 'prism-mono', style: { color: 'var(--p-faint)' } }, report.id),
+          report.created_at ? h('span', { className: 'prism-mono', style: { color: 'var(--p-faint)' } }, formatTime(report.created_at)) : null
+        ),
+        h('div', { className: 'prism-detail-text' }, report.text)
+      )
+    }
+
+    function ExecutionDigestItem(props) {
+      const execution = props.execution
+      const t = props.t
+      return h(
+        'div',
+        { className: 'prism-detail-item' },
+        h(
+          'div',
+          { className: 'prism-detail-item-head' },
+          h(StateChip, { state: execution.status, t }),
+          h('span', { className: 'prism-mono', style: { color: 'var(--p-faint)' } }, execution.id),
+          props.assignmentId ? h('span', { className: 'prism-mono', style: { color: 'var(--p-muted)' } }, '· ' + props.assignmentId) : null,
+          execution.exit_code === null || execution.exit_code === undefined
+            ? null
+            : h('span', { className: 'prism-mono', style: { color: 'var(--p-muted)' } }, `exit ${execution.exit_code}`)
+        ),
+        h('div', { className: 'prism-detail-text prism-mono' }, execution.command || '—')
+      )
     }
 
     function Card(props) {
@@ -603,8 +736,8 @@ window.__ModuleLoader__.load({
     }
 
     // ---- graph -----------------------------------------------------------
-    const NODE_W = 208
-    const NODE_H = 40
+    const NODE_W = 240
+    const NODE_H = 48
     const NODE_GAP = 8
     const COL_GAP = 78
     const COL_HEADER = 24
@@ -722,7 +855,9 @@ window.__ModuleLoader__.load({
             nodes.map((node) => {
               const position = layout.positions.get(node.id)
               if (position === undefined) return null
-              const color = node.kind === 'intent' ? stateColor(node.state) : KIND_COLOR[node.kind] ?? '#64748b'
+              const color = node.kind === 'intent' || node.kind === 'assignment' ? stateColor(node.state) : KIND_COLOR[node.kind] ?? '#64748b'
+              const headline = ONE_LINE(node.title ?? node.label)
+              const stateText = node.kind === 'fact' ? '' : stateLabel(node.state, t)
               const toggle = () => setSelected((current) => (current === node.id ? null : node.id))
               return h(
                 'g',
@@ -734,7 +869,8 @@ window.__ModuleLoader__.load({
                   'data-selected': selected === node.id ? 'true' : 'false',
                   tabIndex: 0,
                   role: 'button',
-                  'aria-label': `${node.kind} ${node.id}: ${node.label}`,
+                  'aria-expanded': selected === node.id ? 'true' : 'false',
+                  'aria-label': `${t[LEGEND_KEY[node.kind]]} ${node.id}: ${headline}${stateText ? ' · ' + stateText : ''}`,
                   onMouseEnter: () => setHover(node.id),
                   onMouseLeave: () => setHover(null),
                   onFocus: () => setHover(node.id),
@@ -748,10 +884,13 @@ window.__ModuleLoader__.load({
                 },
                 h('rect', { className: 'prism-node-box', width: NODE_W, height: NODE_H, rx: 9 }),
                 h('rect', { width: 3, height: NODE_H - 12, x: 1.5, y: 6, rx: 1.5, fill: color, opacity: 0.9 }),
-                h('circle', { cx: 15, cy: NODE_H / 2, r: 3.2, fill: color }),
-                h('text', { x: 26, y: 16, fontSize: 10.5, className: 'prism-mono', opacity: 0.5 }, fit(node.id, 96, 10.5)),
-                h('text', { x: 26, y: 31, fontSize: 11.5 }, fit(node.label, NODE_W - 38, 11.5)),
-                h('title', null, `${node.kind} · ${node.state}\n${node.id}\n${node.label}`)
+                h('circle', { cx: 15, cy: 15.5, r: 3.2, fill: color }),
+                h('text', { x: 26, y: 18.5, fontSize: 10.5, className: 'prism-mono', opacity: 0.7 }, fit(node.id, 96, 10.5)),
+                stateText === ''
+                  ? null
+                  : h('text', { x: NODE_W - 10, y: 18, textAnchor: 'end', fontSize: 10, style: { fill: color, fontWeight: 600 } }, fit(stateText, 104, 10)),
+                h('text', { x: 26, y: 35, fontSize: 11.5 }, fit(headline, NODE_W - 38, 11.5)),
+                h('title', null, `${t[LEGEND_KEY[node.kind]]} · ${stateText || stateLabel(node.state, t)}\n${node.id}\n${headline}${node.detail ? '\n' + node.detail : ''}`)
               )
             })
           )
@@ -764,30 +903,89 @@ window.__ModuleLoader__.load({
               h(
                 'div',
                 { className: 'prism-detail-head' },
-                h(Dot, { color: picked.kind === 'intent' ? stateColor(picked.state) : KIND_COLOR[picked.kind] }),
+                h(Dot, { color: picked.kind === 'intent' || picked.kind === 'assignment' ? stateColor(picked.state) : KIND_COLOR[picked.kind] }),
                 h('span', { className: 'prism-mono' }, picked.id),
-                h(Chip, null, picked.kind),
-                h(StateChip, { state: picked.state })
+                h(Chip, null, t[LEGEND_KEY[picked.kind]]),
+                picked.kind === 'fact' ? null : h(StateChip, { state: picked.state, t })
               ),
-              h('div', { className: 'prism-detail-body' }, picked.label)
+              h('div', { className: 'prism-detail-title' }, ONE_LINE(picked.title ?? picked.label)),
+              picked.detail !== undefined && picked.detail !== '' && ONE_LINE(picked.detail) !== ONE_LINE(picked.title ?? picked.label)
+                ? h('div', { className: 'prism-detail-text' }, picked.detail)
+                : null,
+              picked.kind !== 'assignment'
+                ? null
+                : h(
+                    React.Fragment,
+                    null,
+                    h(
+                      'dl',
+                      { className: 'prism-detail-kv' },
+                      h(DetailRow, { label: t.backendLabel }, picked.backend ?? '—'),
+                      h(DetailRow, { label: t.attempts }, String(picked.attempts ?? 0)),
+                      picked.worker_session === null || picked.worker_session === undefined
+                        ? null
+                        : h(DetailRow, { label: t.workerSession, mono: true }, picked.worker_session),
+                      picked.created_at === undefined
+                        ? null
+                        : h(DetailRow, { label: t.createdAt }, formatTime(picked.created_at)),
+                      picked.updated_at === null || picked.updated_at === undefined
+                        ? null
+                        : h(DetailRow, { label: t.updatedAt }, formatTime(picked.updated_at))
+                    ),
+                    h(
+                      'div',
+                      { className: 'prism-detail-section' },
+                      h('div', { className: 'prism-detail-section-title' }, `${t.reportHistory} · ${Array.isArray(picked.reports) ? picked.reports.length : 0}`),
+                      Array.isArray(picked.reports) && picked.reports.length > 0
+                        ? picked.reports.map((report) => h(ReportDigestItem, { key: report.id, report, t }))
+                        : h('div', { className: 'prism-detail-empty' }, t.noReports)
+                    ),
+                    h(
+                      'div',
+                      { className: 'prism-detail-section' },
+                      h('div', { className: 'prism-detail-section-title' }, `${t.executionHistory} · ${Array.isArray(picked.executions) ? picked.executions.length : 0}`),
+                      Array.isArray(picked.executions) && picked.executions.length > 0
+                        ? picked.executions.map((execution) => h(ExecutionDigestItem, { key: execution.id, execution, t }))
+                        : h('div', { className: 'prism-detail-empty' }, t.noExecutions)
+                    )
+                  )
             )
       )
     }
 
     // ---- frontier --------------------------------------------------------
+    function intentReason(intent, state, t) {
+      const missing = Array.isArray(intent.missing_from) ? intent.missing_from : []
+      if (state === 'done') {
+        return stateLabel(state, t) + (intent.to ? ' · ' + t.resultFact + ' ' + intent.to : '')
+      }
+      if (state === 'running') {
+        return stateLabel(state, t) + ' · ' + t.claimedBy + ' ' + (intent.claimed_by ?? '—')
+      }
+      const parts = []
+      if (missing.length > 0) parts.push(t.missingFacts + ': ' + missing.join(', '))
+      if (intent.awaiting_confirmation || (intent.confirm && !intent.approved)) parts.push(t.awaitingConfirm)
+      if (parts.length === 0) {
+        parts.push(intent.from && intent.from.length > 0 ? t.prerequisitesReady + ': ' + intent.from.join(', ') : t.noDependencies)
+      }
+      if (intent.confirm && intent.approved) parts.push(t.confirmed)
+      return (t.frontierGroups[state] || stateLabel(state, t)) + ' · ' + parts.join(' · ')
+    }
+
     function FrontierView(props) {
       const t = props.t
       const payload = props.payload
+      const [selected, setSelected] = React.useState(null)
       if (payload === null || typeof payload !== 'object') return h(Empty, { t })
-      const groups = ['ready', 'available', 'running', 'blocked', 'done']
+      // frontier.classify() intentionally exposes every ready intent in both
+      // ready and available. They are the same claimable work, not two tasks;
+      // render the actionable set once and keep available out of the counters.
+      const groups = ['ready', 'running', 'blocked', 'done']
       return h(
         'div',
         { style: { display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-start' } },
         groups.map((key) => {
           const list = Array.isArray(payload[key]) ? payload[key] : []
-          // A group with work gets twice the width of an empty one: four empty
-          // states sharing the row evenly squeezed the only populated column into
-          // unreadable two-word lines.
           const basis = list.length === 0 ? '1 1 176px' : '2 1 260px'
           return h(
             'div',
@@ -796,7 +994,7 @@ window.__ModuleLoader__.load({
               'h3',
               { className: 'prism-group-title' },
               h(Dot, { color: stateColor(key) }),
-              key,
+              t.frontierGroups[key] || stateLabel(key, t),
               h('span', { style: { marginLeft: 'auto', fontVariantNumeric: 'tabular-nums' } }, String(list.length))
             ),
             list.length === 0
@@ -804,23 +1002,59 @@ window.__ModuleLoader__.load({
               : h(
                   'div',
                   { className: 'prism-card' },
-                  list.map((intent) =>
-                    h(
-                      'div',
-                      { className: 'prism-row', key: intent.id },
-                      h('span', { className: 'prism-id prism-mono' }, intent.id),
+                  list.map((intent) => {
+                    const state = intent.state || key
+                    const expanded = selected === intent.id
+                    const toggle = () => setSelected((current) => (current === intent.id ? null : intent.id))
+                    const title = intent.detail || intent.description || ''
+                    const missing = Array.isArray(intent.missing_from) ? intent.missing_from : []
+                    return h(
+                      React.Fragment,
+                      { key: intent.id },
                       h(
                         'div',
-                        { className: 'prism-row-main' },
-                        h('div', { className: 'prism-row-title' }, clip(intent.description, 120)),
+                        {
+                          className: 'prism-row prism-row-clickable',
+                          role: 'button',
+                          tabIndex: 0,
+                          'aria-expanded': expanded ? 'true' : 'false',
+                          onClick: toggle,
+                          onKeyDown: (event) => {
+                            if (event.key !== 'Enter' && event.key !== ' ') return
+                            event.preventDefault()
+                            toggle()
+                          }
+                        },
+                        h('span', { className: 'prism-id prism-mono' }, intent.id),
                         h(
                           'div',
-                          { className: 'prism-row-sub' },
-                          `${(intent.from ?? []).length} ← ${intent.to ?? '—'}${intent.confirm ? ' · confirm' : ''}`
-                        )
-                      )
+                          { className: 'prism-row-main' },
+                          h('div', { className: 'prism-row-title prism-row-title-full' }, title),
+                          h('div', { className: 'prism-row-sub', title: intentReason(intent, state, t) }, intentReason(intent, state, t))
+                        ),
+                        h('span', { className: 'prism-chevron', 'aria-hidden': 'true' }, expanded ? '▾' : '▸')
+                      ),
+                      expanded
+                        ? h(
+                            'div',
+                            { className: 'prism-inline-detail', style: { margin: '0 12px 8px 46px' } },
+                            h(StateChip, { state, label: t.frontierGroups[state] || stateLabel(state, t), t }),
+                            h(
+                              'dl',
+                              { className: 'prism-detail-kv' },
+                              h(DetailRow, { label: t.dependencies, mono: intent.from && intent.from.length > 0 }, intent.from && intent.from.length > 0 ? intent.from.join(', ') : t.noDependencies),
+                              missing.length > 0 ? h(DetailRow, { label: t.missingFacts, mono: true }, missing.join(', ')) : null,
+                              intent.to ? h(DetailRow, { label: t.resultFact, mono: true }, intent.to) : null,
+                              h(DetailRow, { label: t.claimedBy, mono: true }, intent.claimed_by || t.unassigned),
+                              h(DetailRow, { label: t.backendLabel, mono: true }, intent.backend || '—'),
+                              h(DetailRow, { label: t.confirmation }, intent.awaiting_confirmation || (intent.confirm && !intent.approved) ? t.needsConfirmation : intent.confirm ? t.confirmed : t.confirmationNotRequired),
+                              intent.created_at ? h(DetailRow, { label: t.createdAt }, formatTime(intent.created_at)) : null,
+                              intent.updated_at ? h(DetailRow, { label: t.updatedAt }, formatTime(intent.updated_at)) : null
+                            )
+                          )
+                        : null
                     )
-                  )
+                  })
                 )
           )
         })
@@ -833,59 +1067,177 @@ window.__ModuleLoader__.load({
       const payload = props.payload
       const assignments = Array.isArray(payload && payload.assignments) ? payload.assignments : []
       const executions = Array.isArray(payload && payload.executions) ? payload.executions : []
+      const counts = (payload && payload.counts) || {}
+      const [selected, setSelected] = React.useState(null)
       const byAssignment = new Map()
       for (const execution of executions) {
         const list = byAssignment.get(execution.assignment_id) ?? []
         list.push(execution)
         byAssignment.set(execution.assignment_id, list)
       }
+      const activeStatuses = ['running', 'spawned', 'waiting']
+      const isActive = (assignment) => activeStatuses.includes(assignment.status)
+      const hasStarted = (assignment) => assignment.worker_session !== null && assignment.worker_session !== undefined || Number(assignment.attempts || 0) > 0
+      const active = assignments.filter(isActive)
+      const started = assignments.filter((assignment) => !isActive(assignment) && hasStarted(assignment)).slice().reverse()
+      const unstarted = assignments.filter((assignment) => !isActive(assignment) && !hasStarted(assignment)).slice().reverse()
+      const stats = {
+        total: counts.total ?? assignments.length,
+        started: counts.started ?? assignments.filter(hasStarted).length,
+        active: counts.active ?? active.length,
+        cancelledUnstarted: counts.cancelled_unstarted ?? unstarted.filter((assignment) => assignment.status === 'cancelled').length
+      }
+
+      const renderAssignment = (assignment) => {
+        const list = byAssignment.get(assignment.id) ?? []
+        const reports = Array.isArray(assignment.reports) ? assignment.reports : []
+        const totalReports = assignment.report_count ?? reports.length
+        const latest = assignment.latest_report || (reports.length > 0 ? reports[reports.length - 1] : null)
+        const expanded = selected === assignment.id
+        const toggle = () => setSelected((current) => (current === assignment.id ? null : assignment.id))
+        const purpose = assignment.intent_title || assignment.intent_id
+        const older = Math.max(0, totalReports - reports.length)
+        return h(
+          React.Fragment,
+          { key: assignment.id },
+          h(
+            'div',
+            {
+              className: 'prism-row prism-row-clickable',
+              role: 'button',
+              tabIndex: 0,
+              'aria-expanded': expanded ? 'true' : 'false',
+              onClick: toggle,
+              onKeyDown: (event) => {
+                if (event.key !== 'Enter' && event.key !== ' ') return
+                event.preventDefault()
+                toggle()
+              }
+            },
+            h('span', { className: 'prism-id prism-mono' }, assignment.id),
+            h(
+              'div',
+              { className: 'prism-row-main' },
+              h(
+                'div',
+                { className: 'prism-row-head' },
+                h(StateChip, { state: assignment.status, t }),
+                h('span', { className: 'prism-mono', style: { color: 'var(--p-faint)' } }, assignment.intent_id),
+                h('span', { className: 'prism-row-purpose' }, purpose)
+              ),
+              h(
+                'div',
+                { className: 'prism-row-sub' },
+                joinParts([
+                  assignment.backend,
+                  t.attempts + ' ' + String(assignment.attempts ?? 0),
+                  t.reportsShort + ' ' + String(totalReports),
+                  t.executionsShort + ' ' + String(list.length),
+                  assignment.worker_session === null || assignment.worker_session === undefined
+                    ? null
+                    : clip(assignment.worker_session, 20)
+                ])
+              ),
+              latest === null
+                ? null
+                : h(
+                    'div',
+                    { className: 'prism-row-report', title: latest.text },
+                    h('span', { className: 'prism-row-report-label' }, t.latestReport + ' · ' + reportKindLabel(latest.kind, t) + ':'),
+                    clip(latest.text, 360)
+                  )
+            ),
+            h('span', { className: 'prism-chevron', 'aria-hidden': 'true' }, expanded ? '▾' : '▸')
+          ),
+          expanded
+            ? h(
+                'div',
+                { className: 'prism-inline-detail', style: { margin: '0 12px 8px 46px' } },
+                h('div', { className: 'prism-detail-title' }, purpose),
+                h(
+                  'dl',
+                  { className: 'prism-detail-kv' },
+                  h(DetailRow, { label: t.intent, mono: true }, assignment.intent_id),
+                  h(DetailRow, { label: t.mandate, mono: true }, assignment.mandate_id),
+                  h(DetailRow, { label: t.backendLabel, mono: true }, assignment.backend || '—'),
+                  h(DetailRow, { label: t.attempts }, String(assignment.attempts ?? 0)),
+                  assignment.worker_session === null || assignment.worker_session === undefined
+                    ? null
+                    : h(DetailRow, { label: t.workerSession, mono: true }, assignment.worker_session),
+                  assignment.resume_of === null || assignment.resume_of === undefined
+                    ? null
+                    : h(DetailRow, { label: t.resume, mono: true }, assignment.resume_of),
+                  assignment.created_at === undefined
+                    ? null
+                    : h(DetailRow, { label: t.createdAt }, formatTime(assignment.created_at)),
+                  assignment.updated_at === null || assignment.updated_at === undefined
+                    ? null
+                    : h(DetailRow, { label: t.updatedAt }, formatTime(assignment.updated_at)),
+                  h(DetailRow, { label: t.reportCount }, String(totalReports)),
+                  h(DetailRow, { label: t.executionsShort }, String(list.length))
+                ),
+                h(
+                  'div',
+                  { className: 'prism-detail-section' },
+                  h('div', { className: 'prism-detail-section-title' }, t.reportHistory + ' · ' + String(reports.length)),
+                  reports.length === 0
+                    ? h('div', { className: 'prism-detail-empty' }, t.noReports)
+                    : reports.map((report) => h(ReportDigestItem, { key: report.id, report, t })),
+                  older > 0 ? h('div', { className: 'prism-detail-empty' }, '+' + String(older) + ' ' + t.olderReports) : null
+                ),
+                h(
+                  'div',
+                  { className: 'prism-detail-section' },
+                  h('div', { className: 'prism-detail-section-title' }, t.executionHistory + ' · ' + String(list.length)),
+                  list.length === 0
+                    ? h('div', { className: 'prism-detail-empty' }, t.noExecutions)
+                    : list.map((execution) => h(ExecutionDigestItem, { key: execution.id, execution, t }))
+                )
+              )
+            : null
+        )
+      }
+
       return h(
         'div',
         null,
         h(
-          Card,
-          { title: t.assignments, count: assignments.length },
-          assignments.length === 0
-            ? h(Empty, { t })
-            : assignments.map((assignment) =>
-                h(
-                  'div',
-                  { className: 'prism-row', key: assignment.id },
-                  h('span', { className: 'prism-id prism-mono' }, assignment.id),
-                  h(
-                    'div',
-                    { className: 'prism-row-main' },
-                    h(
-                      'div',
-                      {
-                        className: 'prism-row-title',
-                        style: { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }
-                      },
-                      h(StateChip, { state: assignment.status }),
-                      h('span', { className: 'prism-mono' }, assignment.intent_id),
-                      h('span', { style: { color: 'var(--p-muted)', fontSize: 11.5 } }, assignment.backend)
-                    ),
-                    h(
-                      'div',
-                      { className: 'prism-row-sub' },
-                      [
-                        `${t.mandate} ${assignment.mandate_id}`,
-                        `${t.attempts} ${assignment.attempts}`,
-                        assignment.resume_of === null || assignment.resume_of === undefined
-                          ? null
-                          : `${t.resume} ${assignment.resume_of}`,
-                        assignment.worker_session === null || assignment.worker_session === undefined
-                          ? null
-                          : clip(assignment.worker_session, 20)
-                      ]
-                        .filter((part) => part !== null)
-                        .join(' · ')
-                    )
-                  ),
-                  h(Chip, null, String((byAssignment.get(assignment.id) ?? []).length))
-                )
-              )
+          'div',
+          { className: 'prism-stat-line' },
+          h('span', null, t.totalAssignments + ': ' + String(stats.total)),
+          h('span', null, t.startedWorkers + ': ' + String(stats.started)),
+          h('span', null, t.activeWorkers + ': ' + String(stats.active)),
+          h('span', null, t.cancelledUnstarted + ': ' + String(stats.cancelledUnstarted))
         ),
+        assignments.length === 0
+          ? h(Card, { title: t.assignments, count: 0 }, h(Empty, { t }))
+          : active.length === 0
+            ? h('div', { className: 'prism-row-note', style: { margin: '0 2px 8px' } }, t.noActiveAssignments)
+            : h(
+                'div',
+                { style: { marginBottom: 12 } },
+                h(Card, { title: t.activeAssignments, count: active.length }, active.map(renderAssignment))
+              ),
+        started.length > 0
+          ? h(
+              'div',
+              { style: { marginBottom: 12 } },
+              h(Card, { title: t.startedAssignments, count: started.length }, started.map(renderAssignment))
+            )
+          : null,
+        unstarted.length > 0
+          ? h(
+              'details',
+              { className: 'prism-collapse' },
+              h(
+                'summary',
+                null,
+                t.unstartedAssignments,
+                h('span', { className: 'prism-collapse-count' }, String(unstarted.length))
+              ),
+              h('div', { className: 'prism-collapse-body' }, unstarted.map(renderAssignment))
+            )
+          : null,
         h(
           'div',
           { style: { marginTop: 12 } },
@@ -894,39 +1246,7 @@ window.__ModuleLoader__.load({
             { title: t.executions, count: executions.length },
             executions.length === 0
               ? h(Empty, { t })
-              : executions.map((execution) =>
-                  h(
-                    'div',
-                    { className: 'prism-row', key: execution.id },
-                    h('span', { className: 'prism-id prism-mono' }, execution.id),
-                    h(
-                      'div',
-                      { className: 'prism-row-main' },
-                      h(
-                        'div',
-                        { className: 'prism-row-title', style: { display: 'flex', gap: 8, alignItems: 'center' } },
-                        h(StateChip, { state: execution.status }),
-                        h('span', { className: 'prism-mono', style: { color: 'var(--p-muted)' } }, execution.assignment_id)
-                      ),
-                      h(
-                        'div',
-                        { className: 'prism-row-sub' },
-                        joinParts([
-                          execution.command === undefined || execution.command === ''
-                            ? null
-                            : h('code', { className: 'prism-mono' }, clip(execution.command, 80)),
-                          `${t.cursor} ${execution.output_cursor}`,
-                          execution.job_ref === null || execution.job_ref === undefined
-                            ? null
-                            : `${t.job} ${clip(execution.job_ref, 24)}`,
-                          execution.exit_code === undefined || execution.exit_code === null
-                            ? null
-                            : `exit ${execution.exit_code}`
-                        ])
-                      )
-                    )
-                  )
-                )
+              : executions.map((execution) => h(ExecutionDigestItem, { key: execution.id, execution, t, assignmentId: execution.assignment_id }))
           )
         )
       )
@@ -1009,7 +1329,7 @@ window.__ModuleLoader__.load({
                   h(
                     'div',
                     { className: 'prism-row-title', style: { display: 'flex', alignItems: 'center', gap: 8 } },
-                    h(StateChip, { state: key }),
+                    h(StateChip, { state: key, t }),
                     h('span', { style: { marginLeft: 'auto', fontVariantNumeric: 'tabular-nums' } }, String(record[key]))
                   ),
                   metricBar(Number(record[key] || 0), total)
@@ -1133,7 +1453,7 @@ window.__ModuleLoader__.load({
                         h(
                           'div',
                           { className: 'prism-row-title', style: { display: 'flex', gap: 8, alignItems: 'center' } },
-                          h(StateChip, { state: report.kind }),
+                          h(StateChip, { state: report.kind, label: reportKindLabel(report.kind, t), t }),
                           h('span', { className: 'prism-mono', style: { color: 'var(--p-muted)' } }, report.assignment_id)
                         ),
                         h('div', { className: 'prism-row-sub' }, clip(report.text, 240))
@@ -1316,7 +1636,9 @@ window.__ModuleLoader__.load({
       const counts = {
         graph: (c.facts ?? facts) + (c.intents ?? 0) + (c.assignments ?? 0),
         frontier: openIntents,
-        workers: c.assignments ?? assignments.length,
+        workers: c.started_workers ?? assignments.filter(
+          (assignment) => assignment.worker_session !== null && assignment.worker_session !== undefined || Number(assignment.attempts || 0) > 0
+        ).length,
         evidence: c.evidence ?? 0,
         // Prefer structured entries; older projects have only the historical list.
         report: c.findings || c.reports || 0
@@ -1386,7 +1708,11 @@ window.__ModuleLoader__.load({
               t[id],
               counts[id] > 0 ? h('span', {
                 className: 'prism-tab-count',
-                title: id === 'report' ? (c.findings ? t.findings : t.recentReports) : undefined
+                title: id === 'report'
+                  ? (c.findings ? t.findings : t.recentReports)
+                  : id === 'workers'
+                    ? t.startedWorkerCount
+                    : undefined
               }, String(counts[id])) : null
             )
           )
